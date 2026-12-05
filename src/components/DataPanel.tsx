@@ -3,7 +3,7 @@ import type { DayEntry } from '../types';
 import { parseCSV } from '../lib/csv';
 import { exportJSON } from '../lib/storage';
 import { addDays, todayISO } from '../lib/dates';
-import { disconnectGarmin, fetchGarminTemperatures, garminConnectUrl, getGarminStatus, type GarminStatus } from '../lib/garmin';
+import { fetchGarminTemperatures, isGarminConfigured } from '../lib/garmin';
 import { sampleEntries } from '../lib/sample';
 
 interface Props {
@@ -13,14 +13,14 @@ interface Props {
 }
 
 export function DataPanel({ entries, onMerge, onReplace }: Props) {
-  const [garmin, setGarmin] = useState<GarminStatus | null>(null);
+  const [garmin, setGarmin] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const csvInput = useRef<HTMLInputElement>(null);
   const jsonInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    getGarminStatus().then(setGarmin);
+    isGarminConfigured().then(setGarmin);
   }, []);
 
   const syncGarmin = async () => {
@@ -28,9 +28,14 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
     setMessage(null);
     try {
       const to = todayISO();
-      const days = await fetchGarminTemperatures(addDays(to, -90), to);
+      const { entries: days, failed } = await fetchGarminTemperatures(addDays(to, -89), to);
       onMerge(days);
-      setMessage(`Imported ${days.length} nights of skin temperature from Garmin.`);
+      setMessage(
+        days.length
+          ? `Imported ${days.length} nights of skin temperature from Garmin.` +
+              (failed.length ? ` ${failed.length} nights could not be read.` : '')
+          : 'Garmin returned no skin temperature for the last 90 days. Check that your device records it (Garmin Connect → Sleep → Avg Skin Temp Change), or run npm run garmin:inspect (see README).',
+      );
     } catch (err) {
       setMessage((err as Error).message);
     } finally {
@@ -72,19 +77,13 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
 
       <h3>Garmin</h3>
       {garmin === null && <p className="muted">Checking…</p>}
-      {garmin && !garmin.configured && (
+      {garmin === false && (
         <p className="muted">
-          Garmin isn't set up on this server yet. Add your Garmin developer credentials to <code>.env</code> (see README).
+          No Garmin key set up yet. Add your Garmin Personal API key to <code>.env</code> and restart the app (see README).
         </p>
       )}
-      {garmin?.configured && !garmin.connected && (
-        <a className="button" href={garminConnectUrl}>Connect Garmin account</a>
-      )}
-      {garmin?.connected && (
-        <div className="row">
-          <button onClick={syncGarmin} disabled={busy}>{busy ? 'Syncing…' : 'Sync last 90 days'}</button>
-          <button className="link" onClick={() => disconnectGarmin().then(() => getGarminStatus().then(setGarmin))}>Disconnect</button>
-        </div>
+      {garmin && (
+        <button onClick={syncGarmin} disabled={busy}>{busy ? 'Syncing…' : 'Sync last 90 nights'}</button>
       )}
 
       <h3>Import &amp; backup</h3>
