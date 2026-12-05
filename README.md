@@ -24,7 +24,23 @@ Open the app and click **Load sample data** to see a filled-in chart.
 | `npm run typecheck` | TypeScript checks for the app and the server |
 | `npm run build` / `npm start` | Production build, served by the API server on one port |
 
-## Hosting on Render (use it from an iPad or phone)
+## Hosting on GitHub Pages (simplest)
+
+The app works as a plain website: your data stays in your browser, and Garmin data comes in by importing Garmin Connect's sleep export. `.github/workflows/pages.yml` publishes it to GitHub Pages on every push to `main`.
+
+One-time setup, in a browser:
+
+1. In the repository on GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. Open **Actions → Deploy to GitHub Pages → Run workflow** (or merge anything into `main`).
+3. The site is at `https://<your-user>.github.io/Cycle-Tracking-App/`.
+
+Notes:
+
+- No server, no password and no waiting for the server to wake up. The site contains no personal data, because everything you record stays in the browser you use.
+- The Garmin **Sync** button is hidden in this version, because it needs a server holding your key (see Render below).
+- Data is stored per website: what you recorded on another address (such as Render) doesn't appear here. Move it with **Download backup** there and **Restore backup** here.
+
+## Hosting on Render (with a server, for Garmin sync)
 
 `render.yaml` sets the app up on [Render](https://render.com) as one password-protected web service. Everything can be done in a browser:
 
