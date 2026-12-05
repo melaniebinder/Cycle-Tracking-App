@@ -103,6 +103,7 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
 .cell { font-size: 11px; font-variant-numeric: tabular-nums; }
 .cell.small { font-size: 9.5px; }
 .cell.tiny { font-size: 8.5px; letter-spacing: -0.02em; }
+.cell.strong { font-weight: 700; }
 .cell.on-strong { fill: #fff !important; font-weight: 600; }
 .period-band { fill: var(--period-band); }
 .period-band.flow-spotting { fill: transparent; }
@@ -133,6 +134,7 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
 .legend > span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .legend .swatch { display: inline-block; min-width: 1.6rem; text-align: center; border-radius: 3px; padding: 0 0.2rem; color: var(--text-primary); }
 .legend .swatch.lh-high, .legend .swatch.lh-peak { color: #fff; }
+.hint { font-size: 0.85rem; background: #fff8e1; border: 1px solid #f2dc9b; border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.75rem 0 0; }
 .disclaimer { margin-top: 0.75rem; }
 
 @media print {

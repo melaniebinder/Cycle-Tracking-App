@@ -18,6 +18,7 @@ export function DayEditor({ date, entry, onDateChange, onSave }: Props) {
     flow: '',
     mucus: '',
     disturbed: false,
+    cycleStart: false,
     notes: '',
   });
 
@@ -28,6 +29,7 @@ export function DayEditor({ date, entry, onDateChange, onSave }: Props) {
       flow: entry?.flow ?? '',
       mucus: entry?.mucus ?? '',
       disturbed: entry?.disturbed ?? false,
+      cycleStart: entry?.cycleStart ?? false,
       notes: entry?.notes ?? '',
     });
   }, [date, entry]);
@@ -44,6 +46,7 @@ export function DayEditor({ date, entry, onDateChange, onSave }: Props) {
       flow: (draft.flow || undefined) as DayEntry['flow'],
       mucus: (draft.mucus || undefined) as DayEntry['mucus'],
       disturbed: draft.disturbed,
+      cycleStart: draft.cycleStart,
       notes: draft.notes.trim() || undefined,
     });
   };
@@ -73,6 +76,11 @@ export function DayEditor({ date, entry, onDateChange, onSave }: Props) {
       <label className="check">
         <input type="checkbox" checked={draft.disturbed} onChange={(e) => set('disturbed', e.target.checked)} />
         Temperature disturbed (illness, alcohol, poor sleep…)
+      </label>
+
+      <label className="check">
+        <input type="checkbox" checked={draft.cycleStart} onChange={(e) => set('cycleStart', e.target.checked)} />
+        Cycle day 1 (first day of period)
       </label>
 
       <Choice label="LH test" value={draft.lh} options={LH_RESULTS} onChange={(v) => set('lh', v)} />

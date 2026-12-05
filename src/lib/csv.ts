@@ -3,7 +3,7 @@ import { isISODate } from './dates';
 
 /**
  * Import a simple CSV. The header row names the columns; recognised headers (case-insensitive):
- *   date, temperature (or temp / bbt), skin_temp_deviation, lh, flow, mucus, disturbed, notes
+ *   date, temperature (or temp / bbt), skin_temp_deviation, lh, flow, cycle_start, mucus, disturbed, notes
  * Unknown columns are ignored. Temperatures in °F (> 50) are converted to °C.
  *
  * Also reads Garmin Connect's sleep export (Sleep → ⋯ → Export): its first column holds the date
@@ -23,6 +23,7 @@ export function parseCSV(text: string): { entries: Partial<DayEntry>[]; errors: 
     flow: col('flow', 'bleeding', 'period'),
     mucus: col('mucus', 'cervical_mucus'),
     disturbed: col('disturbed'),
+    cycleStart: col('cycle_start', 'cycle_day_1', 'period_start'),
     notes: col('notes', 'note'),
   };
   // Garmin's sleep export has no "date" heading: the dates sit in the first column.
@@ -53,6 +54,7 @@ export function parseCSV(text: string): { entries: Partial<DayEntry>[]; errors: 
     const mucus = pick(get(idx.mucus), MUCUS_TYPES);
     if (mucus) entry.mucus = mucus;
     if (/^(1|true|yes|y)$/i.test(get(idx.disturbed))) entry.disturbed = true;
+    if (/^(1|true|yes|y)$/i.test(get(idx.cycleStart))) entry.cycleStart = true;
     if (get(idx.notes)) entry.notes = get(idx.notes);
     entries.push(entry);
   });

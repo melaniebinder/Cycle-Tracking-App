@@ -12,6 +12,8 @@ interface Props {
   entries: Map<ISODate, DayEntry>;
   mode: TempMode;
   showCoverline: boolean;
+  /** False for the days before the first known cycle start: their cycle days are unknown. */
+  startKnown: boolean;
   onSelectDay: (date: ISODate) => void;
 }
 
@@ -30,7 +32,7 @@ const LH_LABEL: Record<LHResult, string> = { negative: '–', low: 'low', high: 
 const FLOW_LABEL: Record<Flow, string> = { spotting: 'sp', light: 'L', medium: 'M', heavy: 'H' };
 const MUCUS_LABEL: Record<Mucus, string> = { dry: 'dry', sticky: 'stk', creamy: 'crm', watery: 'wat', eggwhite: 'EW' };
 
-export function CycleChart({ start, end, entries, mode, showCoverline, onSelectDay }: Props) {
+export function CycleChart({ start, end, entries, mode, showCoverline, startKnown, onSelectDay }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const days = useMemo(() => dateRange(start, end), [start, end]);
   const valueOf = (e?: DayEntry) => (mode === 'absolute' ? e?.temperature : e?.skinTempDeviation);
@@ -167,7 +169,7 @@ export function CycleChart({ start, end, entries, mode, showCoverline, onSelectD
               {(i === 0 || parseISO(date).getUTCDate() === 1) && (
                 <text x={GUTTER + i * COL + 4} y={12} className="month-label">{monthFmt.format(parseISO(date))}</text>
               )}
-              {cell(1, String(i + 1))}
+              {cell(1, startKnown ? String(i + 1) : undefined, i === 0 && startKnown ? 'cell strong' : 'cell')}
               {cell(2, v === undefined ? undefined : (mode === 'absolute' ? v.toFixed(2) : fmtTemp(v).replace('0.', '.')), 'cell tiny')}
               {cell(3, e?.lh ? LH_LABEL[e.lh] : undefined, e?.lh === 'high' || e?.lh === 'peak' ? 'cell on-strong' : 'cell')}
               {cell(4, e?.flow ? FLOW_LABEL[e.flow] : undefined, e?.flow === 'medium' || e?.flow === 'heavy' ? 'cell on-strong' : 'cell')}
@@ -194,7 +196,7 @@ export function CycleChart({ start, end, entries, mode, showCoverline, onSelectD
       {hover !== null && (
         <div className="tooltip" style={{ left: Math.min(x(hover) + 16, width - 200), top: 8 }}>
           <strong>
-            {formatShort(days[hover])} · day {hover + 1}
+            {formatShort(days[hover])}{startKnown ? ` · cycle day ${hover + 1}` : ''}
           </strong>
           {valueOf(hovered) !== undefined && <div>Temp: {fmtTemp(valueOf(hovered)!)} °C{hovered?.disturbed ? ' (disturbed)' : ''}</div>}
           {hovered?.lh && <div>LH: {hovered.lh}</div>}

@@ -91,3 +91,27 @@ describe('Garmin sleep export', () => {
     expect(parseDeviation('--')).toBeUndefined();
   });
 });
+
+describe('cycle day 1 markers', () => {
+  it('start a cycle on a marked day, even without flow', () => {
+    const entries: DayEntry[] = [
+      { date: '2026-11-08', skinTempDeviation: -0.5 },
+      { date: '2026-12-03', cycleStart: true, skinTempDeviation: 0.3 },
+      { date: '2026-12-05', skinTempDeviation: -0.5 },
+    ];
+    expect(detectCycles(entries)).toEqual([
+      { index: 0, start: '2026-11-08', end: '2026-12-02', complete: false },
+      { index: 1, start: '2026-12-03', end: '2026-12-05', complete: false },
+    ]);
+  });
+
+  it('win over a flow start within a week', () => {
+    const entries: DayEntry[] = [
+      { date: '2026-12-01', flow: 'light' },
+      { date: '2026-12-02', flow: 'spotting' },
+      { date: '2026-12-03', cycleStart: true, flow: 'medium' },
+      { date: '2026-12-31', flow: 'heavy' },
+    ];
+    expect(detectCycles(entries).filter((c) => c.index > 0).map((c) => c.start)).toEqual(['2026-12-03', '2026-12-31']);
+  });
+});

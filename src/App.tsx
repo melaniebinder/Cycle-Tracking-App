@@ -55,7 +55,7 @@ export default function App() {
                 <div className="cycle-nav">
                   <button className="no-print" aria-label="Previous cycle" disabled={pos <= 0} onClick={() => setCycleIdx(pos - 1)}>‹</button>
                   <div>
-                    <h2>{cycle.index === 0 ? 'Before first recorded period' : `Cycle ${cycle.index}`}</h2>
+                    <h2>{cycle.index === 0 ? 'Before your first cycle day 1' : `Cycle ${cycle.index}`}</h2>
                     <p className="muted">
                       {formatLong(cycle.start)} – {formatLong(cycle.end)} · {daysBetween(cycle.start, cycle.end) + 1} days
                       {cycle.complete ? '' : cycle.index > 0 ? ' so far' : ''}
@@ -81,8 +81,19 @@ export default function App() {
                 entries={byDate}
                 mode={mode}
                 showCoverline={showCoverline}
-                onSelectDay={setSelectedDate}
+                startKnown={cycle.index > 0}
+                onSelectDay={(date) => {
+                  setSelectedDate(date);
+                  // On narrow screens (iPad upright) the form is below the chart: bring it into view.
+                  document.querySelector('.day-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
               />
+              {cycle.index === 0 && (
+                <p className="hint no-print">
+                  Cycle days start counting from a day marked as cycle day 1. Tap the first day of your period
+                  in the chart, tick <strong>Cycle day 1</strong> and save. Do the same for each period start.
+                </p>
+              )}
               <ChartLegend mode={mode} />
               <p className="muted small disclaimer">
                 For discussion with a health professional. The coverline is a visual aid, not a diagnosis or a method of contraception.
