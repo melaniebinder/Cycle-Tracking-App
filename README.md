@@ -77,6 +77,16 @@ A cycle starts on a day marked **Cycle day 1**: tap the first day of your period
 - Days before your first marked cycle start are shown without cycle-day numbers, since the app can't know them.
 - In a CSV, a `cycle_start` column with `yes` marks day 1.
 
+## Estimated ovulation
+
+Each cycle shows an estimated ovulation day: a dashed line in the chart and a shaded column in the table, with the date in the heading.
+
+- With an LH test marked **peak**, it's the day after the first peak.
+- Otherwise it's the last low day before the temperature shift, which the 3-over-6 rule finds (the same rule as the coverline).
+- When the next period is known, the heading also gives the number of days from the estimate to that period.
+
+It's an estimate to discuss with a health professional, not a diagnosis or a method of contraception.
+
 ## Importing a CSV
 
 The header row decides which columns are read (case-insensitive, extra columns are ignored):

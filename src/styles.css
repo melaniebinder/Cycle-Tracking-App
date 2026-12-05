@@ -111,6 +111,9 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
 .temp-dot { fill: var(--series-temp); stroke: var(--surface-1); stroke-width: 2; }
 .temp-dot.disturbed { fill: var(--surface-1); stroke: var(--series-temp); stroke-width: 1.5; }
 .coverline { stroke: var(--coverline); stroke-width: 1.25; stroke-dasharray: 5 4; opacity: 0.7; }
+.ovulation-line { stroke: var(--lh-peak); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.ovulation-band { fill: rgba(74, 47, 192, 0.08); }
+.ovulation-label { font-size: 10px; font-weight: 600; fill: var(--lh-peak) !important; }
 .coverline-label { font-size: 10px; fill: var(--text-secondary) !important; }
 .lh-negative { fill: var(--lh-negative); background: var(--lh-negative); }
 .lh-low { fill: var(--lh-low); background: var(--lh-low); }

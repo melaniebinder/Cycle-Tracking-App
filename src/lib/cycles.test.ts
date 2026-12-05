@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverline, detectCycles } from './cycles';
+import { coverline, detectCycles, estimateOvulation } from './cycles';
 import { parseCSV, parseDeviation } from './csv';
 import { mergeEntries, upsertEntry } from './storage';
 import type { DayEntry } from '../types';
@@ -113,5 +113,23 @@ describe('cycle day 1 markers', () => {
       { date: '2026-12-31', flow: 'heavy' },
     ];
     expect(detectCycles(entries).filter((c) => c.index > 0).map((c) => c.start)).toEqual(['2026-12-03', '2026-12-31']);
+  });
+});
+
+describe('estimateOvulation', () => {
+  const temps = [36.3, 36.4, 36.35, 36.3, 36.45, 36.4, 36.6, 36.65, 36.7];
+  const days = temps.map((value, i) => ({ date: `2026-01-${String(i + 1).padStart(2, '0')}`, value }));
+
+  it('uses the day before the temperature shift', () => {
+    expect(estimateOvulation(days)).toEqual({ date: '2026-01-06', method: 'temperature' });
+  });
+
+  it('prefers the day after the first LH peak', () => {
+    const withLh = days.map((d, i) => (i === 3 || i === 4 ? { ...d, lh: 'peak' as const } : d));
+    expect(estimateOvulation(withLh)).toEqual({ date: '2026-01-05', method: 'lh' });
+  });
+
+  it('returns null without a shift or LH peak', () => {
+    expect(estimateOvulation(days.slice(0, 5))).toBeNull();
   });
 });

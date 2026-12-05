@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { DayEntry, ISODate, LHResult, Flow, Mucus } from '../types';
 import { LH_RESULTS } from '../types';
-import { coverline } from '../lib/cycles';
+import { coverline, type OvulationEstimate } from '../lib/cycles';
 import { dateRange, formatShort, parseISO } from '../lib/dates';
 
 export type TempMode = 'absolute' | 'deviation';
@@ -14,6 +14,7 @@ interface Props {
   showCoverline: boolean;
   /** False for the days before the first known cycle start: their cycle days are unknown. */
   startKnown: boolean;
+  ovulation: OvulationEstimate | null;
   onSelectDay: (date: ISODate) => void;
 }
 
@@ -32,7 +33,7 @@ const LH_LABEL: Record<LHResult, string> = { negative: '–', low: 'low', high: 
 const FLOW_LABEL: Record<Flow, string> = { spotting: 'sp', light: 'L', medium: 'M', heavy: 'H' };
 const MUCUS_LABEL: Record<Mucus, string> = { dry: 'dry', sticky: 'stk', creamy: 'crm', watery: 'wat', eggwhite: 'EW' };
 
-export function CycleChart({ start, end, entries, mode, showCoverline, startKnown, onSelectDay }: Props) {
+export function CycleChart({ start, end, entries, mode, showCoverline, startKnown, ovulation, onSelectDay }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const days = useMemo(() => dateRange(start, end), [start, end]);
   const valueOf = (e?: DayEntry) => (mode === 'absolute' ? e?.temperature : e?.skinTempDeviation);
@@ -59,6 +60,7 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
   const ticks = Array.from({ length: Math.round((hi - lo) * 10) + 1 }, (_, k) => Math.round((lo + k * 0.1) * 10) / 10);
 
   const cover = showCoverline ? coverline(points) : null;
+  const ovulationIndex = ovulation ? days.indexOf(ovulation.date) : -1;
   const width = GUTTER + days.length * COL + 8;
   const height = PLOT_H + ROWS.length * ROW_H + 1;
   const rowY = (r: number) => PLOT_H + r * ROW_H;
@@ -115,6 +117,21 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
             </g>
           );
         })}
+
+        {ovulationIndex >= 0 && (
+          <g>
+            <rect x={GUTTER + ovulationIndex * COL} y={PLOT_H} width={COL} height={height - PLOT_H} className="ovulation-band" />
+            <line x1={x(ovulationIndex)} x2={x(ovulationIndex)} y1={PLOT_PAD - 6} y2={PLOT_H} className="ovulation-line" />
+            <text
+              x={x(ovulationIndex) + (ovulationIndex > days.length - 5 ? -6 : 6)}
+              y={PLOT_PAD + 4}
+              textAnchor={ovulationIndex > days.length - 5 ? 'end' : 'start'}
+              className="ovulation-label"
+            >
+              Est. ovulation
+            </text>
+          </g>
+        )}
 
         {cover && (
           <g>
@@ -203,7 +220,10 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
           {hovered?.flow && <div>Flow: {hovered.flow}</div>}
           {hovered?.mucus && <div>Mucus: {hovered.mucus}</div>}
           {hovered?.notes && <div className="tooltip-notes">{hovered.notes}</div>}
-          {!hovered && <div className="muted">Nothing recorded</div>}
+          {hover === ovulationIndex && ovulation && (
+            <div>Estimated ovulation ({ovulation.method === 'lh' ? 'day after LH peak' : 'last low day before the temperature shift'})</div>
+          )}
+          {!hovered && hover !== ovulationIndex && <div className="muted">Nothing recorded</div>}
         </div>
       )}
     </div>
@@ -217,6 +237,7 @@ export function ChartLegend({ mode }: { mode: TempMode }) {
         {mode === 'absolute' ? 'Basal body temperature' : 'Skin temperature deviation (Garmin)'}</span>
       <span><svg width="12" height="12"><circle cx="6" cy="6" r="4" className="temp-dot disturbed" /></svg>Disturbed (excluded from line)</span>
       <span><svg width="22" height="10"><line x1="0" y1="5" x2="22" y2="5" className="coverline" /></svg>Coverline (3 over 6)</span>
+      <span><svg width="10" height="14"><line x1="5" y1="0" x2="5" y2="14" className="ovulation-line" /></svg>Estimated ovulation</span>
       <span className="legend-group">LH:
         {LH_RESULTS.map((r) => (
           <span key={r} className={`swatch lh-cell lh-${r}`}>{LH_LABEL[r]}</span>

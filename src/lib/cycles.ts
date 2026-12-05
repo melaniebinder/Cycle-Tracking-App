@@ -70,3 +70,26 @@ export function coverline(
   }
   return null;
 }
+
+export interface OvulationEstimate {
+  date: ISODate;
+  /** 'lh': the day after the first LH peak. 'temperature': the last low day before the temperature shift. */
+  method: 'lh' | 'temperature';
+}
+
+/**
+ * Estimate the ovulation day of one cycle. Visual aid only.
+ *
+ * - With an LH test marked "peak", ovulation is estimated the day after the first peak,
+ *   since it usually follows the LH surge within a day or two.
+ * - Otherwise, from temperature: the day before the shift found by the 3-over-6 rule
+ *   (the last low day before temperatures stay higher).
+ */
+export function estimateOvulation(
+  days: { date: ISODate; value?: number; disturbed?: boolean; lh?: DayEntry['lh'] }[],
+): OvulationEstimate | null {
+  const peak = days.find((d) => d.lh === 'peak');
+  if (peak) return { date: addDays(peak.date, 1), method: 'lh' };
+  const shift = coverline(days);
+  return shift ? { date: addDays(shift.shiftDate, -1), method: 'temperature' } : null;
+}
