@@ -81,6 +81,7 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
 .choice-options { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .choice-options button { padding: 0.2rem 0.5rem; font-size: 0.8rem; }
 .choice-options button.selected { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.details pre { font-size: 0.72rem; background: var(--surface-0); padding: 0.5rem; border-radius: 6px; max-height: 18rem; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .message { font-size: 0.85rem; background: var(--surface-0); padding: 0.5rem; border-radius: 6px; }
 
 /* Chart */

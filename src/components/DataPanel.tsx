@@ -3,7 +3,7 @@ import type { DayEntry } from '../types';
 import { parseCSV } from '../lib/csv';
 import { exportJSON } from '../lib/storage';
 import { addDays, todayISO } from '../lib/dates';
-import { fetchGarminTemperatures, isGarminConfigured } from '../lib/garmin';
+import { fetchGarminDetails, fetchGarminTemperatures, isGarminConfigured } from '../lib/garmin';
 import { sampleEntries } from '../lib/sample';
 
 interface Props {
@@ -16,6 +16,8 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
   const [garmin, setGarmin] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [details, setDetails] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const csvInput = useRef<HTMLInputElement>(null);
   const jsonInput = useRef<HTMLInputElement>(null);
 
@@ -28,16 +30,35 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
     setMessage(null);
     try {
       const to = todayISO();
-      const { entries: days, failed } = await fetchGarminTemperatures(addDays(to, -89), to);
+      const { entries: days, failed, error } = await fetchGarminTemperatures(addDays(to, -89), to);
       onMerge(days);
-      setMessage(
-        days.length
-          ? `Imported ${days.length} nights of skin temperature from Garmin.` +
-              (failed.length ? ` ${failed.length} nights could not be read.` : '')
-          : 'Garmin returned no skin temperature for the last 90 days. Check that your device records it (Garmin Connect → Sleep → Avg Skin Temp Change), or run npm run garmin:inspect (see README).',
-      );
+      if (days.length) {
+        setMessage(
+          `Imported ${days.length} nights of skin temperature from Garmin.` +
+            (failed.length ? ` ${failed.length} nights could not be read.` : ''),
+        );
+      } else if (failed.length) {
+        setMessage(`Garmin didn't send sleep data for ${failed.length} of 90 nights. ${error ?? ''} Tap "Garmin details" for more.`);
+      } else {
+        setMessage(
+          'Garmin sent sleep data but no skin temperature for the last 90 days. Check that your device records it (Garmin Connect → Sleep → Avg Skin Temp Change), or tap "Garmin details".',
+        );
+      }
     } catch (err) {
       setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const showDetails = async () => {
+    setBusy(true);
+    setCopied(false);
+    setDetails('Asking Garmin…');
+    try {
+      setDetails(await fetchGarminDetails());
+    } catch (err) {
+      setDetails((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -83,7 +104,23 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
         </p>
       )}
       {garmin && (
-        <button onClick={syncGarmin} disabled={busy}>{busy ? 'Syncing…' : 'Sync last 90 nights'}</button>
+        <div className="row wrap">
+          <button onClick={syncGarmin} disabled={busy}>{busy ? 'Working…' : 'Sync last 90 nights'}</button>
+          <button onClick={showDetails} disabled={busy}>Garmin details</button>
+        </div>
+      )}
+      {garmin && message && <p className="message" role="status">{message}</p>}
+      {details && (
+        <div className="details">
+          <p className="muted small">
+            What Garmin returns for last night: field names and types only, none of your values. Safe to copy and share.
+          </p>
+          <pre>{details}</pre>
+          <div className="row">
+            <button onClick={() => navigator.clipboard.writeText(details).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy'}</button>
+            <button className="link" onClick={() => setDetails(null)}>Close</button>
+          </div>
+        </div>
       )}
 
       <h3>Import &amp; backup</h3>
@@ -98,7 +135,7 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
       <p className="muted small">
         CSV columns: <code>date, temperature, lh, flow, mucus, disturbed, notes</code>. Your data stays in this browser.
       </p>
-      {message && <p className="message" role="status">{message}</p>}
+      {!garmin && message && <p className="message" role="status">{message}</p>}
     </section>
   );
 }
