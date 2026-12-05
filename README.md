@@ -41,6 +41,22 @@ Things to know:
 
 Until Garmin access is approved, you can enter temperatures by hand or import a CSV.
 
+### Personal alternative: export script (no developer approval)
+
+`scripts/garmin_export.py` reads nightly skin temperature from **your own** Garmin Connect account and writes a CSV you can load with **Import CSV**. It uses the unofficial [python-garminconnect](https://github.com/cyberjunky/python-garminconnect) library (the one behind [garmin_mcp](https://github.com/taxuspt/garmin_mcp)), so it works now, without Garmin's developer program.
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r scripts/requirements-garmin.txt
+python scripts/garmin_export.py            # last 90 nights → garmin-export.csv
+python scripts/garmin_export.py --from 2026-09-01 --to 2026-12-05 --out autumn.csv
+```
+
+- The first run asks for your Garmin email, password and MFA code if you use one. The password is not stored. Garmin's login tokens are saved in `~/.garminconnect` (the same folder garmin_mcp uses), so later runs don't ask again for about 6 months.
+- Each date gets the night that ended that morning, the same way a thermometer BBT reading is recorded on waking.
+- Garmin doesn't document the skin temperature field name, so the script finds it in the sleep data and prints the name it used. If it finds nothing, run it with `--raw-dir garmin-raw` to save Garmin's raw sleep and cycle-tracking JSON and see what your account returns.
+- This is for personal use: it is not an official Garmin connection and may stop working if Garmin changes its login. Exported files contain health data and are git-ignored.
+
 ## Importing a CSV
 
 The header row decides which columns are read (case-insensitive, extra columns are ignored):

@@ -6,3 +6,7 @@ dist/
 data/
 *.log
 .DS_Store
+# Personal Garmin exports (health data)
+garmin-export*.csv
+garmin-raw/
+__pycache__/
