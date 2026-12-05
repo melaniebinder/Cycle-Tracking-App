@@ -18,6 +18,7 @@ export interface GarminSync {
   fields: string[];
   /** Dates whose request failed. */
   failed: string[];
+  error?: string;
 }
 
 export async function fetchGarminTemperatures(from: string, to: string): Promise<GarminSync> {
@@ -33,5 +34,17 @@ export async function fetchGarminTemperatures(from: string, to: string): Promise
     entries: (body.days ?? []).map((d) => ({ date: d.date, skinTempDeviation: d.skinTempDeviation })),
     fields: body.fields ?? [],
     failed: body.failed ?? [],
+    error: body.error,
   };
+}
+
+/** Field names and types (no values) Garmin returns for one date, as text to copy and share. */
+export async function fetchGarminDetails(date?: string): Promise<string> {
+  const res = await fetch(`/api/garmin/inspect${date ? `?date=${date}` : ''}`);
+  const text = await res.text();
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return `HTTP ${res.status}: ${text.slice(0, 300)}`;
+  }
 }

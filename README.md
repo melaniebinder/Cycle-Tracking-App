@@ -59,13 +59,7 @@ Things to know:
 
 - **Garmin does not record absolute BBT.** Compatible watches and the Index Sleep Monitor measure wrist skin temperature during sleep and report it as a **deviation from your personal baseline** (for example −0.15 °C). It shows the same rise after ovulation, but it is not interchangeable with thermometer readings. The chart has a **BBT / Garmin Δ** toggle and never mixes the two on one scale.
 - Each date gets the night that ended that morning, the same way a thermometer reading is recorded on waking.
-- The skin temperature field isn't named in a public schema, so the server looks for it in the sleep data. To check what your account returns, run:
-
-  ```bash
-  npm run garmin:inspect -- 2026-11-20
-  ```
-
-  It prints which field it reads skin temperature from, and the **field names and types only** (no values) of the sleep and menstrual-cycle responses. That output is safe to share if a field needs mapping.
+- The skin temperature field isn't named in a public schema, so the server looks for it in the sleep data. To see what your account returns, tap **Garmin details** in the Data panel (or run `npm run garmin:inspect -- 2026-11-20` on a computer). It shows, for last night, whether each Garmin request worked, which field skin temperature is read from, and the **field names and types only** (no values) of the sleep and menstrual-cycle data. It's safe to copy and share if a field needs mapping.
 
 ## Importing a CSV
 

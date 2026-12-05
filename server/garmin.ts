@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findSkinTempDeviation } from './skinTemp.js';
+import { describeShape, findSkinTempDeviation } from './skinTemp.js';
 
 /**
  * Garmin Connect Personal API client.
@@ -69,7 +69,11 @@ export async function garminGet(apiPath: string, params?: Record<string, string>
   let res = await send(await bearerToken());
   if (res.status === 401) res = await send(await bearerToken(true)); // token revoked early: get a new one once
   if (res.status === 429) throw new Error('Garmin is rate-limiting requests. Try again in a few minutes.');
-  if (!res.ok) throw new Error(`Garmin request failed (${res.status}) for ${apiPath}.`);
+  if (!res.ok) {
+    // Error responses carry no health data; a short excerpt helps explain refusals.
+    const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 200);
+    throw new Error(`Garmin request failed (${res.status}) for ${apiPath}${detail ? `: ${detail}` : '.'}`);
+  }
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
@@ -89,10 +93,13 @@ export async function fetchSkinTemperature(dates: string[]): Promise<{
   days: { date: string; skinTempDeviation: number }[];
   fields: string[];
   failed: string[];
+  /** The first error message, when some nights failed. */
+  error?: string;
 }> {
   const days: { date: string; skinTempDeviation: number }[] = [];
   const fields = new Set<string>();
   const failed: string[] = [];
+  let error: string | undefined;
   const queue = [...dates];
 
   // A few requests at a time, to be gentle with Garmin's rate limits.
@@ -108,10 +115,40 @@ export async function fetchSkinTemperature(dates: string[]): Promise<{
         } catch (err) {
           if ((err as Error).message.includes('rejected') || (err as Error).message.includes('rate-limiting')) throw err;
           failed.push(date);
+          error ??= (err as Error).message;
         }
       }
     }),
   );
   days.sort((a, b) => a.date.localeCompare(b.date));
-  return { days, fields: [...fields], failed: failed.sort() };
+  return { days, fields: [...fields], failed: failed.sort(), error };
+}
+
+/**
+ * What Garmin returns for one date: for each endpoint, the skin temperature field found (sleep only),
+ * the response's field names and types (no values), or the error. Safe to share.
+ */
+export async function inspect(date: string, today: string) {
+  const sections: [string, () => Promise<unknown>][] = [
+    ['userprofile/settings', () => garminGet('/userprofile-service/userprofile/settings')],
+    ['dailySleep', () => dailySleep(date)],
+    ['menstrualcycle/summary', () => menstrualSummary(date)],
+    ['menstrualcycle/dayview', () => menstrualDayView(date, today)],
+  ];
+  const out: { endpoint: string; ok: boolean; skinTempField?: string | null; shape?: unknown; error?: string }[] = [];
+  for (const [endpoint, load] of sections) {
+    try {
+      const data = await load();
+      out.push({
+        endpoint,
+        ok: true,
+        ...(endpoint === 'dailySleep' ? { skinTempField: findSkinTempDeviation(data)?.path ?? null } : {}),
+        // Profile settings are only a connection check; their fields aren't needed.
+        ...(endpoint === 'userprofile/settings' ? {} : { shape: describeShape(data) }),
+      });
+    } catch (err) {
+      out.push({ endpoint, ok: false, error: (err as Error).message });
+    }
+  }
+  return { date, results: out };
 }

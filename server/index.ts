@@ -55,6 +55,17 @@ app.get('/api/garmin/temperature', async (req, res) => {
   }
 });
 
+app.get('/api/garmin/inspect', async (req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const date = isDate(req.query.date) ? req.query.date : yesterday;
+  if (!garmin.isConfigured()) {
+    res.status(400).json({ error: 'No Garmin Personal API key configured.' });
+    return;
+  }
+  res.json(await garmin.inspect(date, today));
+});
+
 // In production, serve the built front end from the same origin.
 const dist = path.resolve('dist');
 if (isProduction && existsSync(dist)) {
