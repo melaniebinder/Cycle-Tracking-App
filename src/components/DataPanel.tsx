@@ -12,6 +12,9 @@ interface Props {
   onReplace: (entries: DayEntry[]) => void;
 }
 
+/** Built as a website without the server (GitHub Pages): no Garmin API, only file import. */
+const STATIC_SITE = import.meta.env.VITE_STATIC === 'true';
+
 export function DataPanel({ entries, onMerge, onReplace }: Props) {
   const [garmin, setGarmin] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -22,7 +25,8 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
   const jsonInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    isGarminConfigured().then(setGarmin);
+    if (STATIC_SITE) setGarmin(false);
+    else isGarminConfigured().then(setGarmin);
   }, []);
 
   const syncGarmin = async () => {
@@ -105,7 +109,9 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
       {garmin === null && <p className="muted">Checking…</p>}
       {garmin === false && (
         <p className="muted">
-          No Garmin key set up yet. Add your Garmin Personal API key to <code>.env</code> and restart the app (see README).
+          In Garmin Connect, export your sleep data (it includes Skin Temp Change), then add the file with{' '}
+          <strong>Import CSV</strong> below.
+          {!STATIC_SITE && ' Automatic sync needs a Garmin Personal API key on the server (see README).'}
         </p>
       )}
       {garmin && (
