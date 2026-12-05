@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { EnvHttpProxyAgent, request } from 'undici';
 import os from 'node:os';
 import path from 'node:path';
 import { describeShape, findSkinTempDeviation } from './skinTemp.js';
@@ -27,10 +28,37 @@ function apiKey(): string | null {
   }
 }
 
-/** Excerpt of an error response, with anything key- or ID-like removed. Error bodies carry no health data. */
-async function errorDetail(res: Response): Promise<string> {
-  const text = redact((await res.text().catch(() => '')).replace(/\s+/g, ' ').trim()).slice(0, 200);
-  return text ? `: ${text}` : '.';
+// Plain HTTP requests (undici.request rather than fetch), so Garmin sees only the headers we set,
+// without fetch's browser-style extras. Honours HTTPS_PROXY when one is configured.
+const dispatcher = process.env.HTTPS_PROXY || process.env.https_proxy ? new EnvHttpProxyAgent() : undefined;
+const USER_AGENT = 'cycle-chart/0.1 (personal use)';
+
+interface Reply {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  text: string;
+}
+
+async function send(method: 'GET' | 'POST', url: string, headers: Record<string, string>): Promise<Reply> {
+  const res = await request(url, {
+    method,
+    dispatcher,
+    headers: { 'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity', ...headers, ...(method === 'POST' ? { 'Content-Length': '0' } : {}) },
+  });
+  return { status: res.statusCode, headers: res.headers, text: await res.body.text() };
+}
+
+/**
+ * Excerpt of an error response, with anything key- or ID-like removed. Error bodies carry no health
+ * data. When the body is empty, a few response headers show what answered (e.g. a firewall).
+ */
+function errorDetail(reply: Reply): string {
+  const text = redact(reply.text.replace(/\s+/g, ' ').trim()).slice(0, 200);
+  if (text) return `: ${text}`;
+  const pick = ['server', 'content-type', 'via', 'x-cache', 'cf-ray', 'x-amzn-errortype', 'x-request-id', 'akamai-grn']
+    .filter((h) => reply.headers[h] !== undefined)
+    .map((h) => `${h}=${redact(String(reply.headers[h])).slice(0, 60)}`);
+  return pick.length ? ` (empty response; ${pick.join(', ')})` : ' (empty response).';
 }
 
 export const isConfigured = () => apiKey() !== null;
@@ -54,17 +82,19 @@ async function bearerToken(forceRefresh = false): Promise<string> {
   // Reuse the token unless it expires within the hour (or the key changed).
   if (!forceRefresh && cached && cached.key === key && cached.expiresAt - Date.now() > 3_600_000) return cached.token;
 
-  const res = await fetch(BASE_URL + TOKEN_PATH, {
-    method: 'POST',
-    headers: { Accept: '*/*', Authorization: `ApiKey ${key}` },
-  });
+  const ask = () => send('POST', BASE_URL + TOKEN_PATH, { Accept: '*/*', Authorization: `ApiKey ${key}` });
+  let res = await ask();
+  if (res.status >= 500) {
+    await new Promise((r) => setTimeout(r, 1500)); // one retry on a server error
+    res = await ask();
+  }
   if (res.status === 401 || res.status === 403 || res.status === 404) {
     throw new Error(
-      `Garmin rejected the Personal API key (${res.status}). It may be expired or deleted; create a new one in Garmin Connect${await errorDetail(res)}`,
+      `Garmin rejected the Personal API key (${res.status}). It may be expired or deleted; create a new one in Garmin Connect${errorDetail(res)}`,
     );
   }
-  if (!res.ok) throw new Error(`Garmin token request failed (${res.status})${await errorDetail(res)}`);
-  const token = (await res.text()).trim();
+  if (res.status !== 200) throw new Error(`Garmin token request failed (${res.status})${errorDetail(res)}`);
+  const token = res.text.trim();
   cached = { token, expiresAt: jwtExpiry(token), key };
   return token;
 }
@@ -72,17 +102,15 @@ async function bearerToken(forceRefresh = false): Promise<string> {
 export async function garminGet(apiPath: string, params?: Record<string, string>): Promise<unknown> {
   const url = new URL(BASE_URL + apiPath);
   if (params) url.search = new URLSearchParams(params).toString();
-  const send = async (token: string) =>
-    fetch(url, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } });
+  const get = async (token: string) => send('GET', url.toString(), { Accept: 'application/json', Authorization: `Bearer ${token}` });
 
-  let res = await send(await bearerToken());
-  if (res.status === 401) res = await send(await bearerToken(true)); // token revoked early: get a new one once
+  let res = await get(await bearerToken());
+  if (res.status === 401) res = await get(await bearerToken(true)); // token revoked early: get a new one once
   if (res.status === 429) throw new Error('Garmin is rate-limiting requests. Try again in a few minutes.');
-  if (!res.ok) {
-    throw new Error(`Garmin request failed (${res.status}) for ${apiPath}${await errorDetail(res)}`);
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`Garmin request failed (${res.status}) for ${apiPath}${errorDetail(res)}`);
   }
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
+  return res.text ? JSON.parse(res.text) : null;
 }
 
 // --- Data ----------------------------------------------------------------------------------
