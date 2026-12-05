@@ -61,6 +61,32 @@ Things to know:
 - Each date gets the night that ended that morning, the same way a thermometer reading is recorded on waking.
 - The skin temperature field isn't named in a public schema, so the server looks for it in the sleep data. To see what your account returns, tap **Garmin details** in the Data panel (or run `npm run garmin:inspect -- 2026-11-20` on a computer). It shows, for last night, whether each Garmin request worked, which field skin temperature is read from, and the **field names and types only** (no values) of the sleep and menstrual-cycle data. It's safe to copy and share if a field needs mapping.
 
+## Importing Garmin's sleep export (works everywhere)
+
+Garmin Connect can export your sleep data as a CSV. That file includes **Skin Temp Change** for each night, and the app imports it as is with **Import CSV**. This works on an iPad and doesn't depend on the Garmin API connection.
+
+- Each date gets the night that ended that morning, as in Garmin's file.
+- Values like `'+0.3°` are read as °C. Values marked `°F` are converted.
+- Importing again, or importing overlapping exports, updates those nights and keeps everything else you recorded.
+
+## Marking cycles
+
+A cycle starts on a day marked **Cycle day 1**: tap the first day of your period in the chart, tick **Cycle day 1** and save. The cycle then runs until the day before the next cycle day 1, so the current cycle shows "N days so far".
+
+- If you record period flow (light, medium or heavy) without marking day 1, the first day of that flow starts a cycle. A marked day 1 within a week of it takes priority.
+- Days before your first marked cycle start are shown without cycle-day numbers, since the app can't know them.
+- In a CSV, a `cycle_start` column with `yes` marks day 1.
+
+## Estimated ovulation
+
+Each cycle shows an estimated ovulation day: a dashed line in the chart and a shaded column in the table, with the date in the heading.
+
+- With an LH test marked **peak**, it's the day after the first peak.
+- Otherwise it's the last low day before the temperature shift, which the 3-over-6 rule finds (the same rule as the coverline).
+- When the next period is known, the heading also gives the number of days from the estimate to that period.
+
+It's an estimate to discuss with a health professional, not a diagnosis or a method of contraception.
+
 ## Importing a CSV
 
 The header row decides which columns are read (case-insensitive, extra columns are ignored):
@@ -75,7 +101,8 @@ date,temperature,lh,flow,mucus,disturbed,notes
 - `temperature` (also `temp`, `bbt`): °C. Values above 50 are treated as °F and converted.
 - `skin_temp_deviation`: °C deviation (Garmin-style).
 - `lh`: `negative | low | high | peak`
-- `flow`: `spotting | light | medium | heavy`. A new cycle starts on the first day of light, medium or heavy flow. Spotting alone does not start one.
+- `flow`: `spotting | light | medium | heavy`. Without a marked day 1, a new cycle starts on the first day of light, medium or heavy flow. Spotting alone does not start one.
+- `cycle_start`: `yes` on cycle day 1.
 - `mucus`: `dry | sticky | creamy | watery | eggwhite`
 
 ## Privacy

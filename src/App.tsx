@@ -3,7 +3,7 @@ import type { DayEntry, ISODate } from './types';
 import { CycleChart, ChartLegend, type TempMode } from './components/CycleChart';
 import { DayEditor } from './components/DayEditor';
 import { DataPanel } from './components/DataPanel';
-import { detectCycles } from './lib/cycles';
+import { detectCycles, estimateOvulation } from './lib/cycles';
 import { daysBetween, formatLong, todayISO } from './lib/dates';
 import { loadEntries, mergeEntries, saveEntries, sortEntries, upsertEntry } from './lib/storage';
 
@@ -28,6 +28,20 @@ export default function App() {
   const hasAbsolute = cycleEntries.some((e) => e.temperature !== undefined);
   const hasDeviation = cycleEntries.some((e) => e.skinTempDeviation !== undefined);
   const mode: TempMode = modePref ?? (hasAbsolute || !hasDeviation ? 'absolute' : 'deviation');
+
+  const ovulation = cycle
+    ? estimateOvulation(
+        cycleEntries.map((e) => ({
+          date: e.date,
+          value: mode === 'absolute' ? e.temperature : e.skinTempDeviation,
+          disturbed: e.disturbed,
+          lh: e.lh,
+        })),
+      )
+    : null;
+  // The cycle ends the day before a recorded period start: then the phase after ovulation is known.
+  const endsAtPeriod = !!cycle && (cycle.complete || (cycle.index === 0 && cycles.length > 1));
+  const afterOvulation = ovulation && endsAtPeriod && cycle ? daysBetween(ovulation.date, cycle.end) : null;
 
   const lengths = cycles.filter((c) => c.complete).map((c) => daysBetween(c.start, c.end) + 1);
   const avg = lengths.length ? Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length) : null;
@@ -55,12 +69,20 @@ export default function App() {
                 <div className="cycle-nav">
                   <button className="no-print" aria-label="Previous cycle" disabled={pos <= 0} onClick={() => setCycleIdx(pos - 1)}>‹</button>
                   <div>
-                    <h2>{cycle.index === 0 ? 'Before first recorded period' : `Cycle ${cycle.index}`}</h2>
+                    <h2>{cycle.index === 0 ? 'Before your first cycle day 1' : `Cycle ${cycle.index}`}</h2>
                     <p className="muted">
                       {formatLong(cycle.start)} – {formatLong(cycle.end)} · {daysBetween(cycle.start, cycle.end) + 1} days
                       {cycle.complete ? '' : cycle.index > 0 ? ' so far' : ''}
                       {avg && ` · average completed cycle ${avg} days (${lengths.length})`}
                     </p>
+                    {ovulation && (
+                      <p className="muted">
+                        Estimated ovulation {formatLong(ovulation.date)}
+                        {cycle.index > 0 && ` (cycle day ${daysBetween(cycle.start, ovulation.date) + 1})`}
+                        {ovulation.method === 'lh' ? ', the day after the LH peak' : ', from the temperature shift'}
+                        {afterOvulation !== null && ` · ${afterOvulation} days from then to the next period`}
+                      </p>
+                    )}
                   </div>
                   <button className="no-print" aria-label="Next cycle" disabled={pos >= cycles.length - 1} onClick={() => setCycleIdx(pos + 1)}>›</button>
                 </div>
@@ -81,11 +103,23 @@ export default function App() {
                 entries={byDate}
                 mode={mode}
                 showCoverline={showCoverline}
-                onSelectDay={setSelectedDate}
+                startKnown={cycle.index > 0}
+                ovulation={ovulation}
+                onSelectDay={(date) => {
+                  setSelectedDate(date);
+                  // On narrow screens (iPad upright) the form is below the chart: bring it into view.
+                  document.querySelector('.day-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
               />
+              {cycle.index === 0 && (
+                <p className="hint no-print">
+                  Cycle days start counting from a day marked as cycle day 1. Tap the first day of your period
+                  in the chart, tick <strong>Cycle day 1</strong> and save. Do the same for each period start.
+                </p>
+              )}
               <ChartLegend mode={mode} />
               <p className="muted small disclaimer">
-                For discussion with a health professional. The coverline is a visual aid, not a diagnosis or a method of contraception.
+                For discussion with a health professional. The coverline and estimated ovulation are visual aids, not a diagnosis or a method of contraception.
               </p>
             </>
           ) : (

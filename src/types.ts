@@ -19,6 +19,8 @@ export interface DayEntry {
   skinTempDeviation?: number;
   lh?: LHResult;
   flow?: Flow;
+  /** Marked by the user as cycle day 1 (first day of the period). */
+  cycleStart?: boolean;
   mucus?: Mucus;
   /** Temperature may be unreliable (illness, alcohol, late night, travel…). */
   disturbed?: boolean;
