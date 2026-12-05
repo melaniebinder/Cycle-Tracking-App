@@ -61,6 +61,14 @@ Things to know:
 - Each date gets the night that ended that morning, the same way a thermometer reading is recorded on waking.
 - The skin temperature field isn't named in a public schema, so the server looks for it in the sleep data. To see what your account returns, tap **Garmin details** in the Data panel (or run `npm run garmin:inspect -- 2026-11-20` on a computer). It shows, for last night, whether each Garmin request worked, which field skin temperature is read from, and the **field names and types only** (no values) of the sleep and menstrual-cycle data. It's safe to copy and share if a field needs mapping.
 
+## Importing Garmin's sleep export (works everywhere)
+
+Garmin Connect can export your sleep data as a CSV. That file includes **Skin Temp Change** for each night, and the app imports it as is with **Import CSV**. This works on an iPad and doesn't depend on the Garmin API connection.
+
+- Each date gets the night that ended that morning, as in Garmin's file.
+- Values like `'+0.3°` are read as °C. Values marked `°F` are converted.
+- Importing again, or importing overlapping exports, updates those nights and keeps everything else you recorded.
+
 ## Importing a CSV
 
 The header row decides which columns are read (case-insensitive, extra columns are ignored):

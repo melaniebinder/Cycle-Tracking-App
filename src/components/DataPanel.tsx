@@ -67,7 +67,12 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
   const importCSV = async (file: File) => {
     const { entries: rows, errors } = parseCSV(await file.text());
     onMerge(rows);
-    setMessage(`Imported ${rows.length} rows.` + (errors.length ? ` Skipped ${errors.length}: ${errors.slice(0, 3).join(' ')}` : ''));
+    const skin = rows.filter((r) => r.skinTempDeviation !== undefined).length;
+    setMessage(
+      `Imported ${rows.length} rows` +
+        (skin ? `, including ${skin} nights of Garmin skin temperature.` : '.') +
+        (errors.length ? ` Skipped ${errors.length}: ${errors.slice(0, 3).join(' ')}` : ''),
+    );
   };
 
   const importJSON = async (file: File) => {
@@ -133,7 +138,7 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
       <input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && importCSV(e.target.files[0]).finally(() => (e.target.value = ''))} />
       <input ref={jsonInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJSON(e.target.files[0]).finally(() => (e.target.value = ''))} />
       <p className="muted small">
-        CSV columns: <code>date, temperature, lh, flow, mucus, disturbed, notes</code>. Your data stays in this browser.
+        Import a Garmin Connect sleep export, or a CSV with <code>date, temperature, lh, flow, mucus, disturbed, notes</code>. Your data stays in this browser.
       </p>
       {!garmin && message && <p className="message" role="status">{message}</p>}
     </section>

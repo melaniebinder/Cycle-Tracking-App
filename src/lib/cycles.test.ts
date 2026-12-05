@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coverline, detectCycles } from './cycles';
-import { parseCSV } from './csv';
+import { parseCSV, parseDeviation } from './csv';
 import { mergeEntries, upsertEntry } from './storage';
 import type { DayEntry } from '../types';
 
@@ -60,5 +60,34 @@ describe('parseCSV', () => {
     );
     expect(entries).toEqual([{ date: '2026-01-01', temperature: 36.5, lh: 'peak', flow: 'heavy', notes: 'cramps, tired' }]);
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe('Garmin sleep export', () => {
+  // Same layout as Garmin Connect's sleep CSV export; values made up.
+  const csv = [
+    'Sleep Score 4 Weeks,Score,Resting Heart Rate,Body Battery,Pulse Ox,Respiration,Skin Temp Change,HRV Status,Quality,Duration,Sleep Need,Bedtime,Wake Time',
+    "2026-12-05,89,49,68,--,12.67,'-0.5°,78,Good,7h 47min,8h 0min,11:35 PM,7:34 AM",
+    '2026-12-04,95,48,74,--,12.85,0°,78,Excellent,8h 18min,8h 0min,11:01 PM,7:19 AM',
+    "2026-12-03,78,51,66,--,12.84,'+0.3°,79,Fair,8h 27min,8h 0min,10:23 PM,7:19 AM",
+    '2026-12-02,76,48,59,--,12.67,--,82,Fair,7h 28min,7h 30min,10:44 PM,7:07 AM',
+  ].join('\n');
+
+  it('reads skin temperature change by date', () => {
+    const { entries, errors } = parseCSV(csv);
+    expect(errors).toEqual([]);
+    expect(entries).toEqual([
+      { date: '2026-12-05', skinTempDeviation: -0.5 },
+      { date: '2026-12-04', skinTempDeviation: 0 },
+      { date: '2026-12-03', skinTempDeviation: 0.3 },
+      { date: '2026-12-02' },
+    ]);
+  });
+
+  it('parses deviation formats', () => {
+    expect(parseDeviation("'+0.3°")).toBe(0.3);
+    expect(parseDeviation('−0.2 °C')).toBe(-0.2);
+    expect(parseDeviation('+0.9°F')).toBe(0.5);
+    expect(parseDeviation('--')).toBeUndefined();
   });
 });
