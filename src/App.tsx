@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { DayEntry, ISODate } from './types';
+import { CycleChart, ChartLegend, type TempMode } from './components/CycleChart';
+import { DayEditor } from './components/DayEditor';
+import { DataPanel } from './components/DataPanel';
+import { detectCycles } from './lib/cycles';
+import { daysBetween, formatLong, todayISO } from './lib/dates';
+import { loadEntries, mergeEntries, saveEntries, sortEntries, upsertEntry } from './lib/storage';
+
+export default function App() {
+  const [entries, setEntries] = useState<DayEntry[]>(loadEntries);
+  const [selectedDate, setSelectedDate] = useState<ISODate>(todayISO());
+  const [cycleIdx, setCycleIdx] = useState<number | null>(null); // null = latest
+  const [modePref, setModePref] = useState<TempMode | null>(null); // null = auto
+  const [showCoverline, setShowCoverline] = useState(true);
+  const [patientName, setPatientName] = useState(() => localStorage.getItem('cycle-tracker:name') ?? '');
+
+  useEffect(() => saveEntries(entries), [entries]);
+  useEffect(() => localStorage.setItem('cycle-tracker:name', patientName), [patientName]);
+
+  const byDate = useMemo(() => new Map(entries.map((e) => [e.date, e])), [entries]);
+  const cycles = useMemo(() => detectCycles(entries, todayISO()), [entries]);
+  const cycle = cycles.length ? cycles[cycleIdx ?? cycles.length - 1] ?? cycles[cycles.length - 1] : null;
+  const pos = cycle ? cycles.indexOf(cycle) : -1;
+
+  // Auto mode: absolute temperatures if this cycle has any, otherwise Garmin deviations.
+  const cycleEntries = cycle ? entries.filter((e) => e.date >= cycle.start && e.date <= cycle.end) : [];
+  const hasAbsolute = cycleEntries.some((e) => e.temperature !== undefined);
+  const hasDeviation = cycleEntries.some((e) => e.skinTempDeviation !== undefined);
+  const mode: TempMode = modePref ?? (hasAbsolute || !hasDeviation ? 'absolute' : 'deviation');
+
+  const lengths = cycles.filter((c) => c.complete).map((c) => daysBetween(c.start, c.end) + 1);
+  const avg = lengths.length ? Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length) : null;
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <div>
+          <h1>Cycle Chart</h1>
+          <input
+            className="patient-name"
+            placeholder="Your name (shown on printouts)"
+            value={patientName}
+            onChange={(e) => setPatientName(e.target.value)}
+          />
+        </div>
+        <button className="no-print" onClick={() => window.print()} disabled={!cycle}>Print / save as PDF</button>
+      </header>
+
+      <main className="layout">
+        <section className="panel chart-panel">
+          {cycle ? (
+            <>
+              <div className="chart-toolbar">
+                <div className="cycle-nav">
+                  <button className="no-print" aria-label="Previous cycle" disabled={pos <= 0} onClick={() => setCycleIdx(pos - 1)}>‹</button>
+                  <div>
+                    <h2>{cycle.index === 0 ? 'Before first recorded period' : `Cycle ${cycle.index}`}</h2>
+                    <p className="muted">
+                      {formatLong(cycle.start)} – {formatLong(cycle.end)} · {daysBetween(cycle.start, cycle.end) + 1} days
+                      {cycle.complete ? '' : cycle.index > 0 ? ' so far' : ''}
+                      {avg && ` · average completed cycle ${avg} days (${lengths.length})`}
+                    </p>
+                  </div>
+                  <button className="no-print" aria-label="Next cycle" disabled={pos >= cycles.length - 1} onClick={() => setCycleIdx(pos + 1)}>›</button>
+                </div>
+                <div className="row no-print">
+                  <div className="segmented" role="group" aria-label="Temperature source">
+                    <button aria-pressed={mode === 'absolute'} onClick={() => setModePref('absolute')}>BBT</button>
+                    <button aria-pressed={mode === 'deviation'} onClick={() => setModePref('deviation')}>Garmin Δ</button>
+                  </div>
+                  <label className="check">
+                    <input type="checkbox" checked={showCoverline} onChange={(e) => setShowCoverline(e.target.checked)} />
+                    Coverline
+                  </label>
+                </div>
+              </div>
+              <CycleChart
+                start={cycle.start}
+                end={cycle.end}
+                entries={byDate}
+                mode={mode}
+                showCoverline={showCoverline}
+                onSelectDay={setSelectedDate}
+              />
+              <ChartLegend mode={mode} />
+              <p className="muted small disclaimer">
+                For discussion with a health professional. The coverline is a visual aid, not a diagnosis or a method of contraception.
+              </p>
+            </>
+          ) : (
+            <div className="empty">
+              <h2>No data yet</h2>
+              <p className="muted">Record a day, connect Garmin, import a CSV, or load the sample data to see the chart.</p>
+            </div>
+          )}
+        </section>
+
+        <aside className="sidebar no-print">
+          <DayEditor
+            date={selectedDate}
+            entry={byDate.get(selectedDate)}
+            onDateChange={setSelectedDate}
+            onSave={(e) => setEntries((prev) => upsertEntry(prev, e))}
+          />
+          <DataPanel
+            entries={entries}
+            onMerge={(inc) => setEntries((prev) => mergeEntries(prev, inc))}
+            onReplace={(all) => {
+              setEntries(sortEntries(all));
+              setCycleIdx(null);
+            }}
+          />
+        </aside>
+      </main>
+    </div>
+  );
+}
