@@ -1,151 +1,117 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { findSkinTempDeviation } from './skinTemp.js';
 
 /**
- * Garmin Connect Developer Program client (Health API), using OAuth 2.0 with PKCE.
+ * Garmin Connect Personal API client.
  *
- * Access requires an approved Garmin developer account: https://developer.garmin.com/gc-developer-program/
- * The endpoint URLs and field names below follow Garmin's OAuth2 PKCE and Health API specs as we understand
- * them. Garmin distributes the exact specs to approved partners only, so check them against the
- * PDFs in your developer portal before relying on this in production. They are kept together here
- * so they are easy to adjust.
+ * You create a Personal API key in Garmin Connect (Settings → Personal API key,
+ * https://connect.garmin.com/app/settings/personalApiToken). The key is exchanged for a bearer
+ * token (valid up to 24 hours), which is sent on data requests. Endpoints follow Garmin's official
+ * client: https://github.com/garmin/connect-personal-api-python
  */
-export const GARMIN = {
-  authorizeUrl: 'https://connect.garmin.com/oauth2Confirm',
-  tokenUrl: 'https://diauth.garmin.com/di-oauth2-service/oauth/token',
-  /** Health API pull endpoint for nightly skin temperature summaries. */
-  skinTempUrl: 'https://apis.garmin.com/wellness-api/rest/skinTemp',
-  /** Health API pull requests accept at most 24 hours of upload time per call. */
-  maxWindowSeconds: 86_400,
-};
+const BASE_URL = (process.env.GARMIN_PERSONAL_API_BASE_URL ?? 'https://personal.connectapi.garmin.com').replace(/\/$/, '');
+const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
+/** Same default key file as Garmin's `gc-personal` command-line tool. */
+const KEY_FILE = path.join(os.homedir(), '.config', 'garmin', 'connect-personal-api-key');
 
-interface Token {
-  access_token: string;
-  refresh_token: string;
-  /** Epoch ms. */
-  expires_at: number;
-}
-
-// Single-user, local-first: the token is kept in ./data (git-ignored).
-// A multi-user deployment would store it per user, encrypted, in a database.
-const TOKEN_FILE = path.resolve('data', 'garmin-token.json');
-
-export const config = () => ({
-  clientId: process.env.GARMIN_CLIENT_ID ?? '',
-  clientSecret: process.env.GARMIN_CLIENT_SECRET ?? '',
-  redirectUri: process.env.GARMIN_REDIRECT_URI ?? 'http://localhost:3001/api/garmin/callback',
-});
-
-export const isConfigured = () => !!(config().clientId && config().clientSecret);
-
-// --- PKCE ---------------------------------------------------------------------------------
-
-const pending = new Map<string, { verifier: string; createdAt: number }>();
-
-export function buildAuthorizeUrl(): string {
-  const verifier = randomBytes(48).toString('base64url');
-  const challenge = createHash('sha256').update(verifier).digest('base64url');
-  const state = randomBytes(16).toString('hex');
-  pending.set(state, { verifier, createdAt: Date.now() });
-  for (const [k, v] of pending) if (Date.now() - v.createdAt > 10 * 60_000) pending.delete(k);
-
-  const url = new URL(GARMIN.authorizeUrl);
-  url.search = new URLSearchParams({
-    response_type: 'code',
-    client_id: config().clientId,
-    code_challenge: challenge,
-    code_challenge_method: 'S256',
-    redirect_uri: config().redirectUri,
-    state,
-  }).toString();
-  return url.toString();
-}
-
-export async function handleCallback(code: string, state: string): Promise<void> {
-  const entry = pending.get(state);
-  pending.delete(state);
-  if (!entry) throw new Error('Unknown or expired OAuth state. Please try connecting again.');
-  await requestToken({
-    grant_type: 'authorization_code',
-    code,
-    code_verifier: entry.verifier,
-    redirect_uri: config().redirectUri,
-  });
-}
-
-// --- Tokens -------------------------------------------------------------------------------
-
-async function requestToken(params: Record<string, string>): Promise<Token> {
-  const res = await fetch(GARMIN.tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ ...params, client_id: config().clientId, client_secret: config().clientSecret }),
-  });
-  if (!res.ok) throw new Error(`Garmin token request failed (${res.status}): ${await res.text()}`);
-  const body = (await res.json()) as { access_token: string; refresh_token: string; expires_in: number };
-  const token: Token = {
-    access_token: body.access_token,
-    refresh_token: body.refresh_token,
-    expires_at: Date.now() + (body.expires_in - 60) * 1000,
-  };
-  await mkdir(path.dirname(TOKEN_FILE), { recursive: true });
-  await writeFile(TOKEN_FILE, JSON.stringify(token), { mode: 0o600 });
-  return token;
-}
-
-async function readToken(): Promise<Token | null> {
+function apiKey(): string | null {
+  const fromEnv = process.env.GARMIN_PERSONAL_API_KEY?.trim();
+  if (fromEnv) return fromEnv;
   try {
-    return JSON.parse(await readFile(TOKEN_FILE, 'utf8')) as Token;
+    return readFileSync(KEY_FILE, 'utf8').trim() || null;
   } catch {
     return null;
   }
 }
 
-export const isConnected = async () => (await readToken()) !== null;
-export const disconnect = () => rm(TOKEN_FILE, { force: true });
+export const isConfigured = () => apiKey() !== null;
 
-async function accessToken(): Promise<string> {
-  const token = await readToken();
-  if (!token) throw new Error('Garmin is not connected.');
-  if (Date.now() < token.expires_at) return token.access_token;
-  const refreshed = await requestToken({ grant_type: 'refresh_token', refresh_token: token.refresh_token });
-  return refreshed.access_token;
+// --- Token ---------------------------------------------------------------------------------
+
+let cached: { token: string; expiresAt: number; key: string } | null = null;
+
+function jwtExpiry(token: string): number {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as { exp: number };
+    return payload.exp * 1000;
+  } catch {
+    throw new Error('Garmin returned an unexpected token.');
+  }
 }
 
-// --- Data ---------------------------------------------------------------------------------
+async function bearerToken(forceRefresh = false): Promise<string> {
+  const key = apiKey();
+  if (!key) throw new Error('No Garmin Personal API key configured.');
+  // Reuse the token unless it expires within the hour (or the key changed).
+  if (!forceRefresh && cached && cached.key === key && cached.expiresAt - Date.now() > 3_600_000) return cached.token;
 
-interface SkinTempSummary {
-  calendarDate: string;
-  avgDeviationCelsius?: number;
+  const res = await fetch(BASE_URL + TOKEN_PATH, {
+    method: 'POST',
+    headers: { Accept: '*/*', Authorization: `ApiKey ${key}` },
+  });
+  if (res.status === 401 || res.status === 403) {
+    throw new Error('Garmin rejected the Personal API key. It may be expired or deleted; create a new one in Garmin Connect.');
+  }
+  if (!res.ok) throw new Error(`Garmin token request failed (${res.status}).`);
+  const token = (await res.text()).trim();
+  cached = { token, expiresAt: jwtExpiry(token), key };
+  return token;
 }
+
+export async function garminGet(apiPath: string, params?: Record<string, string>): Promise<unknown> {
+  const url = new URL(BASE_URL + apiPath);
+  if (params) url.search = new URLSearchParams(params).toString();
+  const send = async (token: string) =>
+    fetch(url, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } });
+
+  let res = await send(await bearerToken());
+  if (res.status === 401) res = await send(await bearerToken(true)); // token revoked early: get a new one once
+  if (res.status === 429) throw new Error('Garmin is rate-limiting requests. Try again in a few minutes.');
+  if (!res.ok) throw new Error(`Garmin request failed (${res.status}) for ${apiPath}.`);
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+// --- Data ----------------------------------------------------------------------------------
+
+export const dailySleep = (date: string) => garminGet('/sleep-service/sleep/dailySleep', { date });
+export const menstrualSummary = (date: string) => garminGet(`/periodichealth-service/menstrualcycle/summary/${date}`);
+export const menstrualDayView = (date: string, today: string) =>
+  garminGet(`/periodichealth-service/menstrualcycle/dayview/${date}`, { todayDate: today });
 
 /**
- * Nightly skin temperature deviation (°C from the wearer's baseline) for each calendar day in range.
- * Garmin wearables measure wrist skin temperature during sleep and report it relative to a personal
- * baseline. That is a deviation, not an absolute oral or vaginal BBT reading, but it shows the same
- * post-ovulation rise.
+ * Nightly skin temperature deviation (°C from your personal baseline) for each date in range.
+ * A date's value is the night that ended that morning, like a thermometer BBT taken on waking.
  */
-export async function fetchSkinTemperature(from: string, to: string): Promise<{ date: string; skinTempDeviation: number }[]> {
-  const token = await accessToken();
-  const start = Date.parse(`${from}T00:00:00Z`) / 1000;
-  // Include the day after `to`: a night's summary is uploaded the following morning.
-  const end = Date.parse(`${to}T00:00:00Z`) / 1000 + 2 * 86_400;
-  const byDate = new Map<string, number>();
+export async function fetchSkinTemperature(dates: string[]): Promise<{
+  days: { date: string; skinTempDeviation: number }[];
+  fields: string[];
+  failed: string[];
+}> {
+  const days: { date: string; skinTempDeviation: number }[] = [];
+  const fields = new Set<string>();
+  const failed: string[] = [];
+  const queue = [...dates];
 
-  for (let t = start; t < end; t += GARMIN.maxWindowSeconds) {
-    const url = new URL(GARMIN.skinTempUrl);
-    url.search = new URLSearchParams({
-      uploadStartTimeInSeconds: String(t),
-      uploadEndTimeInSeconds: String(Math.min(t + GARMIN.maxWindowSeconds, end)),
-    }).toString();
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (!res.ok) throw new Error(`Garmin skin temperature request failed (${res.status}).`);
-    for (const s of (await res.json()) as SkinTempSummary[]) {
-      if (s.avgDeviationCelsius !== undefined && s.calendarDate >= from && s.calendarDate <= to) {
-        byDate.set(s.calendarDate, Math.round(s.avgDeviationCelsius * 100) / 100);
+  // A few requests at a time, to be gentle with Garmin's rate limits.
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let date = queue.shift(); date; date = queue.shift()) {
+        try {
+          const found = findSkinTempDeviation(await dailySleep(date));
+          if (found) {
+            days.push({ date, skinTempDeviation: found.value });
+            fields.add(found.path.replace(/\[\d+\]/g, '[]'));
+          }
+        } catch (err) {
+          if ((err as Error).message.includes('rejected') || (err as Error).message.includes('rate-limiting')) throw err;
+          failed.push(date);
+        }
       }
-    }
-  }
-  return [...byDate].sort(([a], [b]) => a.localeCompare(b)).map(([date, skinTempDeviation]) => ({ date, skinTempDeviation }));
+    }),
+  );
+  days.sort((a, b) => a.date.localeCompare(b.date));
+  return { days, fields: [...fields], failed: failed.sort() };
 }

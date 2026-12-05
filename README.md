@@ -26,36 +26,27 @@ Open the app and click **Load sample data** to see a filled-in chart.
 
 ## Connecting Garmin
 
-Garmin data comes from the official **Garmin Connect Developer Program (Health API)**. You need an approved developer account before the app can connect:
+The app uses Garmin's official **Connect Personal API**, which reads your own account's data with a personal key. No developer approval is needed.
 
-1. Apply at <https://developer.garmin.com/gc-developer-program/>. Approval is manual and can take a while.
-2. Register the redirect URL `http://localhost:3001/api/garmin/callback` (or your deployed URL).
-3. Copy `.env.example` to `.env` and fill in `GARMIN_CLIENT_ID` and `GARMIN_CLIENT_SECRET`.
-4. Restart `npm run dev`. The **Data** panel then shows **Connect Garmin account**, and after that **Sync last 90 days**.
+1. In Garmin Connect, create a key: [Settings → Personal API key](https://connect.garmin.com/app/settings/personalApiToken). Pick an expiry (30 days to 1 year). Garmin shows the key only once.
+2. On your computer, copy `.env.example` to `.env` and paste the key after `GARMIN_PERSONAL_API_KEY=`. Alternatively, put it alone in `~/.config/garmin/connect-personal-api-key` (the same file Garmin's own `gc-personal` tool uses) and run `chmod 600` on it.
+3. Restart `npm run dev`. The **Data** panel shows **Sync last 90 nights**.
+
+Keep the key private: never commit it (`.env` is git-ignored) or paste it into chats, issues or emails. If it has been exposed, delete it in Garmin Connect and create a new one.
+
+How it works: the server trades the key for an access token (valid up to 24 hours, refreshed automatically) and reads each night from Garmin's daily sleep data. Endpoints follow Garmin's official client, [connect-personal-api-python](https://github.com/garmin/connect-personal-api-python).
 
 Things to know:
 
 - **Garmin does not record absolute BBT.** Compatible watches and the Index Sleep Monitor measure wrist skin temperature during sleep and report it as a **deviation from your personal baseline** (for example −0.15 °C). It shows the same rise after ovulation, but it is not interchangeable with thermometer readings. The chart has a **BBT / Garmin Δ** toggle and never mixes the two on one scale.
-- The Garmin endpoint URLs and response fields are kept together in `server/garmin.ts` (`GARMIN` constant). Garmin publishes the exact specs only to approved partners, so **check them against your developer portal docs** when you get access.
-- The OAuth token is stored in `data/garmin-token.json` (git-ignored). This setup is for one user on their own machine.
+- Each date gets the night that ended that morning, the same way a thermometer reading is recorded on waking.
+- The skin temperature field isn't named in a public schema, so the server looks for it in the sleep data. To check what your account returns, run:
 
-Until Garmin access is approved, you can enter temperatures by hand or import a CSV.
+  ```bash
+  npm run garmin:inspect -- 2026-11-20
+  ```
 
-### Personal alternative: export script (no developer approval)
-
-`scripts/garmin_export.py` reads nightly skin temperature from **your own** Garmin Connect account and writes a CSV you can load with **Import CSV**. It uses the unofficial [python-garminconnect](https://github.com/cyberjunky/python-garminconnect) library (the one behind [garmin_mcp](https://github.com/taxuspt/garmin_mcp)), so it works now, without Garmin's developer program.
-
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r scripts/requirements-garmin.txt
-python scripts/garmin_export.py            # last 90 nights → garmin-export.csv
-python scripts/garmin_export.py --from 2026-09-01 --to 2026-12-05 --out autumn.csv
-```
-
-- The first run asks for your Garmin email, password and MFA code if you use one. The password is not stored. Garmin's login tokens are saved in `~/.garminconnect` (the same folder garmin_mcp uses), so later runs don't ask again for about 6 months.
-- Each date gets the night that ended that morning, the same way a thermometer BBT reading is recorded on waking.
-- Garmin doesn't document the skin temperature field name, so the script finds it in the sleep data and prints the name it used. If it finds nothing, run it with `--raw-dir garmin-raw` to save Garmin's raw sleep and cycle-tracking JSON and see what your account returns.
-- This is for personal use: it is not an official Garmin connection and may stop working if Garmin changes its login. Exported files contain health data and are git-ignored.
+  It prints which field it reads skin temperature from, and the **field names and types only** (no values) of the sleep and menstrual-cycle responses. That output is safe to share if a field needs mapping.
 
 ## Importing a CSV
 
@@ -76,7 +67,7 @@ date,temperature,lh,flow,mucus,disturbed,notes
 
 ## Privacy
 
-All recorded data is kept **in your browser** (localStorage). Use **Download backup** in the Data panel to save a JSON copy, and **Restore backup** to load it on another browser. The server only handles the Garmin connection.
+All recorded data is kept **in your browser** (localStorage). Use **Download backup** in the Data panel to save a JSON copy, and **Restore backup** to load it on another browser. The server only reads from Garmin with your key; it stores nothing.
 
 ## Project layout
 
@@ -89,14 +80,16 @@ src/
   lib/cycles.ts            cycle detection and coverline (unit tested)
   lib/csv.ts, storage.ts, dates.ts, garmin.ts, sample.ts
 server/
-  index.ts                 Express API (Garmin OAuth + data), serves dist/ in production
-  garmin.ts                Garmin OAuth 2.0 PKCE + Health API client
+  index.ts                 Express API for Garmin data, serves dist/ in production
+  garmin.ts                Garmin Personal API client (key → token → data)
+  skinTemp.ts              finds skin temperature in Garmin's sleep data (unit tested)
+  inspect.ts               npm run garmin:inspect
 ```
 
 ## Possible next steps
 
 - Server-side storage and accounts, so data syncs across devices.
-- Garmin push/ping webhooks instead of pulling on demand.
+- Import period days from Garmin's own cycle tracking into the Flow row.
 - Read-only share link for a clinician, as an alternative to a PDF.
 - A multi-cycle overview (cycle lengths, luteal phase length).
 

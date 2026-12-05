@@ -11,7 +11,8 @@
     "build": "tsc -b && vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
     "typecheck": "tsc -b --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "garmin:inspect": "tsx server/inspect.ts"
   },
   "engines": {
     "node": ">=20"
