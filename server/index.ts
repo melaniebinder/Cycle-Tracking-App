@@ -3,10 +3,30 @@ import express from 'express';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import * as garmin from './garmin.js';
+import { requirePassword } from './auth.js';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
+const isProduction = process.env.NODE_ENV === 'production';
 const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+// Render (and most hosts) sit behind a proxy: trust it so req.ip is the visitor's address.
+app.set('trust proxy', 1);
+
+// Unauthenticated health check for the host.
+app.get('/healthz', (_req, res) => {
+  res.send('ok');
+});
+
+// Password-protect everything else. A deployed site refuses to start without a password,
+// because the API would otherwise hand your Garmin data to anyone with the address.
+const password = process.env.APP_PASSWORD ?? '';
+if (password) {
+  app.use(requirePassword(password));
+} else if (isProduction) {
+  console.error('APP_PASSWORD is not set. Refusing to start without a password in production.');
+  process.exit(1);
+}
 
 app.get('/api/garmin/status', (_req, res) => {
   // With a Personal API key there is no separate "connect" step: configured means ready.
@@ -37,11 +57,13 @@ app.get('/api/garmin/temperature', async (req, res) => {
 
 // In production, serve the built front end from the same origin.
 const dist = path.resolve('dist');
-if (process.env.NODE_ENV === 'production' && existsSync(dist)) {
+if (isProduction && existsSync(dist)) {
   app.use(express.static(dist));
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
 app.listen(PORT, () => {
-  console.log(`API listening on http://localhost:${PORT} (Garmin ${garmin.isConfigured() ? 'configured' : 'not configured'})`);
+  console.log(
+    `Listening on port ${PORT} (Garmin ${garmin.isConfigured() ? 'configured' : 'not configured'}, password ${password ? 'on' : 'off'})`,
+  );
 });

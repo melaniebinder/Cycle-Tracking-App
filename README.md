@@ -24,13 +24,32 @@ Open the app and click **Load sample data** to see a filled-in chart.
 | `npm run typecheck` | TypeScript checks for the app and the server |
 | `npm run build` / `npm start` | Production build, served by the API server on one port |
 
+## Hosting on Render (use it from an iPad or phone)
+
+`render.yaml` sets the app up on [Render](https://render.com) as one password-protected web service. Everything can be done in a browser:
+
+1. Make sure the code is on the branch you want to deploy (normally `main`).
+2. Sign in to Render with GitHub and give it access to this repository.
+3. In Render, choose **New → Blueprint**, pick this repository and branch, and confirm.
+4. Render asks for two values:
+   - `APP_PASSWORD`: the password for the site. Use a long one; you type it once per browser and Safari can save it.
+   - `GARMIN_PERSONAL_API_KEY`: your Garmin Personal API key (see below). You can also leave it empty and add it later under the service's **Environment** tab.
+5. Wait for the first deploy, then open the `…onrender.com` address. The browser asks for a user name (anything) and the password.
+
+Notes:
+
+- The site refuses to start without `APP_PASSWORD`, so your Garmin data is never served to an open address. After 10 wrong passwords from one address, that address is blocked for 15 minutes.
+- On Render's free plan the service sleeps after about 15 minutes without visits; the next visit takes up to a minute to load.
+- Every push to the deployed branch redeploys automatically.
+- **Your recorded days stay in the browser you use** (Safari on the iPad), not on Render. Safari can clear a website's stored data if you don't visit it for several weeks, so use **Download backup** in the Data panel regularly and keep the file in iCloud Drive or Files.
+
 ## Connecting Garmin
 
 The app uses Garmin's official **Connect Personal API**, which reads your own account's data with a personal key. No developer approval is needed.
 
 1. In Garmin Connect, create a key: [Settings → Personal API key](https://connect.garmin.com/app/settings/personalApiToken). Pick an expiry (30 days to 1 year). Garmin shows the key only once.
-2. On your computer, copy `.env.example` to `.env` and paste the key after `GARMIN_PERSONAL_API_KEY=`. Alternatively, put it alone in `~/.config/garmin/connect-personal-api-key` (the same file Garmin's own `gc-personal` tool uses) and run `chmod 600` on it.
-3. Restart `npm run dev`. The **Data** panel shows **Sync last 90 nights**.
+2. On Render, set it as `GARMIN_PERSONAL_API_KEY` (see above). When running on your own computer, copy `.env.example` to `.env` and paste the key after `GARMIN_PERSONAL_API_KEY=`. Alternatively, put it alone in `~/.config/garmin/connect-personal-api-key` (the same file Garmin's own `gc-personal` tool uses) and run `chmod 600` on it.
+3. Restart the app (Render restarts it for you when you save the setting). The **Data** panel shows **Sync last 90 nights**.
 
 Keep the key private: never commit it (`.env` is git-ignored) or paste it into chats, issues or emails. If it has been exposed, delete it in Garmin Connect and create a new one.
 
@@ -81,6 +100,7 @@ src/
   lib/csv.ts, storage.ts, dates.ts, garmin.ts, sample.ts
 server/
   index.ts                 Express API for Garmin data, serves dist/ in production
+  auth.ts                  password protection (HTTP Basic auth)
   garmin.ts                Garmin Personal API client (key → token → data)
   skinTemp.ts              finds skin temperature in Garmin's sleep data (unit tested)
   inspect.ts               npm run garmin:inspect
