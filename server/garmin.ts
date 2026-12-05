@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describeShape, findSkinTempDeviation } from './skinTemp.js';
+import { describeKey, normalizeKey, redact } from './apiKey.js';
 
 /**
  * Garmin Connect Personal API client.
@@ -17,13 +18,19 @@ const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/toke
 const KEY_FILE = path.join(os.homedir(), '.config', 'garmin', 'connect-personal-api-key');
 
 function apiKey(): string | null {
-  const fromEnv = process.env.GARMIN_PERSONAL_API_KEY?.trim();
+  const fromEnv = normalizeKey(process.env.GARMIN_PERSONAL_API_KEY ?? '');
   if (fromEnv) return fromEnv;
   try {
-    return readFileSync(KEY_FILE, 'utf8').trim() || null;
+    return normalizeKey(readFileSync(KEY_FILE, 'utf8')) || null;
   } catch {
     return null;
   }
+}
+
+/** Excerpt of an error response, with anything key- or ID-like removed. Error bodies carry no health data. */
+async function errorDetail(res: Response): Promise<string> {
+  const text = redact((await res.text().catch(() => '')).replace(/\s+/g, ' ').trim()).slice(0, 200);
+  return text ? `: ${text}` : '.';
 }
 
 export const isConfigured = () => apiKey() !== null;
@@ -51,10 +58,12 @@ async function bearerToken(forceRefresh = false): Promise<string> {
     method: 'POST',
     headers: { Accept: '*/*', Authorization: `ApiKey ${key}` },
   });
-  if (res.status === 401 || res.status === 403) {
-    throw new Error('Garmin rejected the Personal API key. It may be expired or deleted; create a new one in Garmin Connect.');
+  if (res.status === 401 || res.status === 403 || res.status === 404) {
+    throw new Error(
+      `Garmin rejected the Personal API key (${res.status}). It may be expired or deleted; create a new one in Garmin Connect${await errorDetail(res)}`,
+    );
   }
-  if (!res.ok) throw new Error(`Garmin token request failed (${res.status}).`);
+  if (!res.ok) throw new Error(`Garmin token request failed (${res.status})${await errorDetail(res)}`);
   const token = (await res.text()).trim();
   cached = { token, expiresAt: jwtExpiry(token), key };
   return token;
@@ -70,9 +79,7 @@ export async function garminGet(apiPath: string, params?: Record<string, string>
   if (res.status === 401) res = await send(await bearerToken(true)); // token revoked early: get a new one once
   if (res.status === 429) throw new Error('Garmin is rate-limiting requests. Try again in a few minutes.');
   if (!res.ok) {
-    // Error responses carry no health data; a short excerpt helps explain refusals.
-    const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 200);
-    throw new Error(`Garmin request failed (${res.status}) for ${apiPath}${detail ? `: ${detail}` : '.'}`);
+    throw new Error(`Garmin request failed (${res.status}) for ${apiPath}${await errorDetail(res)}`);
   }
   const text = await res.text();
   return text ? JSON.parse(text) : null;
@@ -150,5 +157,6 @@ export async function inspect(date: string, today: string) {
       out.push({ endpoint, ok: false, error: (err as Error).message });
     }
   }
-  return { date, results: out };
+  const key = apiKey();
+  return { date, key: key ? describeKey(key) : null, results: out };
 }
