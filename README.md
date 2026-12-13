@@ -121,6 +121,10 @@ date,temperature,lh,flow,mucus,disturbed,notes
 - `cycle_start`: `yes` on cycle day 1.
 - `mucus`: `dry | sticky | creamy | watery | eggwhite`
 
+## Spreadsheet template
+
+[`spreadsheet-template/`](spreadsheet-template/) holds a standalone xlsx version of the log and chart, with no Garmin connection. It works in Excel and Google Sheets. See its README.
+
 ## Privacy
 
 All recorded data is kept **in your browser** (localStorage). Use **Download backup** in the Data panel to save a JSON copy, and **Restore backup** to load it on another browser. The server only reads from Garmin with your key; it stores nothing.
