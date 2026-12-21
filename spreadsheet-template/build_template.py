@@ -221,9 +221,14 @@ def build_start(ws):
     para("The violet column is the estimated ovulation day: the day after your first Peak LH test; "
          "with no Peak logged, the day before the temperature rise.")
 
+    heading("Comparing cycles (All Cycles tab)")
+    para("Every cycle sits on its own row, lined up by cycle day, so you can see at a glance whether "
+         "your periods, LH peaks and ovulation fall on similar days each cycle. The line at the top gives "
+         "your average cycle length and when your next period is likely, once you've logged a full cycle.")
+
     heading("Using Google Sheets")
     para("Upload the file to Google Drive, open it, then choose File → Save as Google Sheets. "
-         "Everything (drop-downs, colours, chart and summary) keeps working. "
+         "Everything (drop-downs, colours, charts and summary) keeps working. "
          "It also works in Excel, Numbers and LibreOffice.")
 
     heading("Good to know")
@@ -734,12 +739,128 @@ def build_summary(ws):
     ws.sheet_properties.pageSetUpPr.fitToPage = True
 
 
+# ------------------------------------------------------------- All Cycles ---
+SUM = "'Cycle Summary'!"
+SUM_FIRST = 5
+SUM_STATS = SUM_FIRST + CYCLES + 1  # "Across completed cycles" heading row
+
+
+def build_overview(ws):
+    """Every cycle on one page: one row per cycle, one column per cycle day."""
+    ws.sheet_view.showGridLines = False
+    ws.sheet_view.zoomScale = 90
+    d0 = 4  # first day column (D)
+    dn = d0 + DAYS - 1
+    last_day = col(dn)
+    h_row0, h_ovul = col(dn + 2), col(dn + 3)  # hidden helpers
+
+    ws["A1"] = "All Cycles"
+    ws["A1"].font = font(18, True, ROSE)
+    completed = f"{SUM}$D${SUM_STATS + 1}"
+    average = f"{SUM}$D${SUM_STATS + 2}"
+    last_start = f"MAX({SUM}$B${SUM_FIRST}:$B${SUM_FIRST + CYCLES - 1})"
+    ws["A2"] = (f'=IF({completed}=0,"Log one full cycle to see your average length and when your next period '
+                f'is likely.","Average cycle "&TEXT({average},"0.0")&" days over "&{completed}&'
+                f'" completed cycle"&IF({completed}=1,"","s")&" · next period expected around "&'
+                f'TEXT({last_start}+ROUND({average},0),"ddd d mmm yyyy"))')
+    ws["A2"].font = font(10, True, VIOLET)
+    ws["A3"] = ("Each row is one cycle, read left to right from day 1. Compare where bleeding, "
+                "the LH peak and ovulation fall from cycle to cycle.")
+    ws["A3"].font = font(9, color=MUTED)
+
+    ws.column_dimensions["A"].width = 7
+    ws.column_dimensions["B"].width = 12
+    ws.column_dimensions["C"].width = 7
+    for i in range(d0, dn + 1):
+        ws.column_dimensions[col(i)].width = 3.4
+    for c_ in (h_row0, h_ovul):
+        ws.column_dimensions[c_].hidden = True
+
+    head = 5
+    for i, text in enumerate(["Cycle", "Start", "Length"], start=1):
+        ws.cell(head, i, text)
+    for i in range(d0, dn + 1):
+        ws.cell(head, i, i - d0 + 1)
+    ws.cell(head, dn + 2, "row")
+    ws.cell(head, dn + 3, "ovul")
+    for i in range(1, dn + 1):
+        cell = ws.cell(head, i)
+        cell.font = font(9, True)
+        cell.fill = fill(HEADER_FILL)
+        cell.border = BOX
+        cell.alignment = CENTER
+    ws.cell(head - 1, d0, "Cycle day →").font = font(8, color=MUTED)
+
+    flow, lh, mucus = rng(C["flow"]), rng(C["lh"]), rng(C["mucus"])
+    first, last = head + 1, head + CYCLES
+    for r in range(first, last + 1):
+        s = SUM_FIRST + r - first
+        ws.cell(r, 1, f"={SUM}A{s}").number_format = "0"
+        ws.cell(r, 2, f'=IF({SUM}B{s}="","",{SUM}B{s})').number_format = "d mmm yy"
+        ws.cell(r, 3, f'=IF({SUM}C{s}="","",{SUM}C{s})').number_format = "0"
+        ws[f"{h_row0}{r}"] = f'=IFERROR(MATCH($A{r},{rng(C["cycle"])},0),0)'
+        ws[f"{h_ovul}{r}"] = f'=IF({SUM}H{s}="","",{SUM}H{s})'
+        for i in range(1, 4):
+            cell = ws.cell(r, i)
+            cell.font = font(9, bold=(i == 1))
+            cell.alignment = CENTER
+            cell.border = BOX
+        for i in range(d0, dn + 1):
+            L = col(i)
+            idx = f"${h_row0}{r}+{L}${head}-1"
+            ws[f"{L}{r}"] = (
+                f'=IF(OR($C{r}="",{L}${head}>$C{r}),"",'
+                f'IF(INDEX({flow},{idx})<>"",LEFT(INDEX({flow},{idx}),1),'
+                f'IF({L}${head}=${h_ovul}{r},"O",'
+                f'IF(INDEX({lh},{idx})="Peak","P",'
+                f'IF(INDEX({mucus},{idx})="Egg white","EW","")))))')
+            cell = ws[f"{L}{r}"]
+            cell.font = font(8)
+            cell.alignment = CENTER
+            cell.border = BOX
+        ws.row_dimensions[r].height = 16
+
+    grid = f"{col(d0)}{first}:{last_day}{last}"
+    g = f"{col(d0)}{first}"
+
+    def cf(formula, fg=None, bg=None, bold=False):
+        ws.conditional_formatting.add(grid, FormulaRule(
+            formula=[formula], fill=fill(bg) if bg else None,
+            font=Font(color=fg, bold=bold) if (fg or bold) else None))
+
+    cf(f'OR({g}="H",{g}="M")', fg="831843", bg="F9A8D4", bold=True)
+    cf(f'OR({g}="L",{g}="S")', fg=ROSE, bg=ROSE_SOFT)
+    cf(f'{g}="O"', fg="FFFFFF", bg=VIOLET, bold=True)
+    cf(f'{g}="P"', fg=VIOLET, bg=VIOLET_SOFT, bold=True)
+    cf(f'{g}="EW"', fg=TEAL, bg=TEAL_SOFT, bold=True)
+    # after ovulation (luteal phase), then the rest of the cycle
+    cf(f'AND(${h_ovul}{first}<>"",{col(d0)}${head}>${h_ovul}{first},{col(d0)}${head}<=$C{first})', bg="FDF2F8")
+    cf(f'AND($C{first}<>"",{col(d0)}${head}<=$C{first})', bg="F1F2F4")
+
+    legend_row = last + 2
+    ws.merge_cells(start_row=legend_row, start_column=1, end_row=legend_row, end_column=dn)
+    ws.cell(legend_row, 1, "H M L S period flow (heavy, medium, light, spotting)   P LH peak   "
+                           "O estimated ovulation   EW egg-white mucus   Pale pink: after ovulation   "
+                           "The row ends on the cycle's last day.").font = font(8, color=MUTED)
+    ws.merge_cells(start_row=legend_row + 1, start_column=1, end_row=legend_row + 1, end_column=dn)
+    ws.cell(legend_row + 1, 1, "Estimates are based on what you logged. A visual aid, not a diagnosis.").font = \
+        font(8, color=MUTED, italic=True)
+
+    ws.freeze_panes = f"{col(d0)}{first}"
+    ws.print_area = f"A1:{last_day}{legend_row + 1}"
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_margins.left = ws.page_margins.right = 0.4
+
+
 # ------------------------------------------------------------ sample data ---
 def sample_data(today: dt.date):
     """Synthetic, made-up cycles for the listing screenshots."""
     rnd = random.Random(7)
-    lengths = [28, 31, 27, 29]
-    first = today - dt.timedelta(days=sum(lengths[:3]) + 9)
+    lengths = [29, 27, 31, 28, 26, 30, 27, 28]
+    first = today - dt.timedelta(days=sum(lengths[:-1]) + 9)
     rows: dict[int, dict] = {}
     offset = 0
     for n, length in enumerate(lengths):
@@ -801,7 +922,7 @@ def sample_data(today: dt.date):
                 row["notes"] = "Mild pain on one side"
             rows[offset] = row
             offset += 1
-    return {"name": "Sample", "first": first, "show": 3}, rows
+    return {"name": "Sample", "first": first, "show": len(lengths) - 1}, rows
 
 
 # ------------------------------------------------------------------- main ---
@@ -817,9 +938,11 @@ def build(path: Path, sample: dict | None, rows: dict | None):
     if sample:
         chart["B3"] = sample["show"]  # show a finished cycle in the listing screenshots
     build_summary(wb.create_sheet("Cycle Summary"))
+    build_overview(wb.create_sheet("All Cycles", index=4))
     for ws in wb.worksheets:
         ws.sheet_properties.tabColor = {"Start Here": ROSE, "Settings": "F59E0B", "Daily Log": TEAL,
-                                        "Cycle Chart": VIOLET, "Cycle Summary": "0284C7"}[ws.title]
+                                        "Cycle Chart": VIOLET, "All Cycles": "DB2777",
+                                        "Cycle Summary": "0284C7"}[ws.title]
     wb.active = 0
     wb.save(path)
     print("wrote", path)

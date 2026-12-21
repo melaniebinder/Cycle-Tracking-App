@@ -31,6 +31,12 @@ The sample data is synthetic. No real person's data is in either file.
     before the temperature rise).
 
   Leave the cycle box empty to show the latest cycle. It prints on one landscape page.
+- **All Cycles**: every cycle on its own row, lined up by cycle day. It marks
+  bleeding, LH peak, estimated ovulation and egg-white mucus, and shades the days
+  after ovulation, so cycles are easy to compare. The top line gives the average
+  cycle length and when the next period is expected.
+
+  ![All Cycles tab with synthetic sample data](preview-all-cycles.png)
 - **Cycle Summary**: one row per cycle (up to 30):
   - start date, length, bleeding days, LH peak, temperature rise, estimated
     ovulation, days after ovulation, coverline;
