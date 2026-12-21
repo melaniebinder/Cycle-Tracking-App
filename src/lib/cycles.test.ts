@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverline, detectCycles, estimateOvulation } from './cycles';
+import { coverline, cycleOvulation, detectCycles, estimateOvulation, nextPeriodEstimate } from './cycles';
 import { parseCSV, parseDeviation } from './csv';
 import { mergeEntries, upsertEntry } from './storage';
 import type { DayEntry } from '../types';
@@ -131,5 +131,30 @@ describe('estimateOvulation', () => {
 
   it('returns null without a shift or LH peak', () => {
     expect(estimateOvulation(days.slice(0, 5))).toBeNull();
+  });
+});
+
+describe('multi-cycle helpers', () => {
+  const entries: DayEntry[] = [
+    { date: '2026-01-01', flow: 'heavy' },
+    { date: '2026-01-14', lh: 'peak' },
+    { date: '2026-01-29', flow: 'medium' }, // 28-day cycle
+    { date: '2026-02-28', flow: 'heavy' }, // 30-day cycle
+    { date: '2026-03-05', temperature: 36.4 },
+  ];
+  const cycles = detectCycles(entries, '2026-03-05');
+
+  it('averages completed cycles and adds the average to the latest start', () => {
+    expect(nextPeriodEstimate(cycles)).toEqual({ average: 29, count: 2, date: '2026-03-29' });
+  });
+
+  it('has no estimate before a cycle is complete', () => {
+    expect(nextPeriodEstimate(detectCycles([{ date: '2026-01-01', flow: 'heavy' }], '2026-01-10'))).toBeNull();
+  });
+
+  it('estimates ovulation per cycle', () => {
+    const byDate = new Map(entries.map((e) => [e.date, e]));
+    expect(cycleOvulation(cycles[0], byDate)).toEqual({ date: '2026-01-15', method: 'lh' });
+    expect(cycleOvulation(cycles[1], byDate)).toBeNull();
   });
 });
