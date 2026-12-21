@@ -1,4 +1,5 @@
 import type { DayEntry, ISODate } from '../types';
+import { todayISO } from './dates';
 
 // v1 keeps all health data in the browser only (localStorage). Nothing leaves the device
 // except the Garmin requests the user starts. A server-side store can replace this module later.
@@ -49,6 +50,6 @@ export function mergeEntries(entries: DayEntry[], incoming: Partial<DayEntry>[])
   return sortEntries([...byDate.values()]);
 }
 
-export function exportJSON(entries: DayEntry[]): string {
-  return JSON.stringify({ version: 1, entries: sortEntries(entries) }, null, 2);
+export function exportJSON(entries: DayEntry[], exportedOn: ISODate = todayISO()): string {
+  return JSON.stringify({ version: 1, exportedOn, entries: sortEntries(entries) }, null, 2);
 }
