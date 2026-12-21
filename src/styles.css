@@ -139,6 +139,10 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
 .legend .swatch.lh-high, .legend .swatch.lh-peak { color: #fff; }
 .hint { font-size: 0.85rem; background: #fff8e1; border: 1px solid #f2dc9b; border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.75rem 0 0; }
 .disclaimer { margin-top: 0.75rem; }
+.backup-notice { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; background: #fff8e1; border: 1px solid #f2dc9b; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
+.backup-notice p { margin: 0; flex: 1 1 24rem; font-size: 0.9rem; line-height: 1.4; }
+.backup-status { font-size: 0.85rem; margin: 0 0 0.6rem; }
+.backup-status.overdue { background: #fff8e1; border: 1px solid #f2dc9b; border-radius: 6px; padding: 0.4rem 0.6rem; }
 
 /* All cycles */
 .view-switch { margin-bottom: 0.75rem; }

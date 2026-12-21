@@ -4,9 +4,11 @@ import { CycleChart, ChartLegend, type TempMode } from './components/CycleChart'
 import { DayEditor } from './components/DayEditor';
 import { DataPanel } from './components/DataPanel';
 import { AllCycles } from './components/AllCycles';
+import { BackupNotice } from './components/BackupNotice';
+import { backupStatus, fingerprint, loadBackupRecord, loadSnooze, saveBackupRecord, saveSnooze, type BackupRecord } from './lib/backup';
 import { detectCycles, estimateOvulation, nextPeriodEstimate } from './lib/cycles';
 import { daysBetween, formatLong, todayISO } from './lib/dates';
-import { loadEntries, mergeEntries, saveEntries, sortEntries, upsertEntry } from './lib/storage';
+import { exportJSON, loadEntries, mergeEntries, saveEntries, sortEntries, upsertEntry } from './lib/storage';
 
 export default function App() {
   const [entries, setEntries] = useState<DayEntry[]>(loadEntries);
@@ -17,8 +19,29 @@ export default function App() {
   const [view, setView] = useState<'cycle' | 'all'>('cycle');
   const [patientName, setPatientName] = useState(() => localStorage.getItem('cycle-tracker:name') ?? '');
 
+  const [backup, setBackup] = useState<BackupRecord | null>(loadBackupRecord);
+  const [snoozedOn, setSnoozedOn] = useState<ISODate | null>(loadSnooze);
+  // The browser doesn't tell whether a download was kept, so the previous record stays at hand for an undo.
+  const [pending, setPending] = useState<{ file: string; previous: BackupRecord | null } | null>(null);
+
   useEffect(() => saveEntries(entries), [entries]);
+  useEffect(() => saveBackupRecord(backup), [backup]);
   useEffect(() => localStorage.setItem('cycle-tracker:name', patientName), [patientName]);
+
+  const backupState = useMemo(() => backupStatus(entries, backup, todayISO()), [entries, backup]);
+
+  const downloadBackup = () => {
+    const today = todayISO();
+    const file = `cycle-chart-${today}.json`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([exportJSON(entries, today)], { type: 'application/json' }));
+    a.download = file;
+    a.click();
+    // Safari asks before it downloads, so the file has to stay available for a while.
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    setPending({ file, previous: pending ? pending.previous : backup });
+    setBackup({ date: today, fingerprint: fingerprint(entries) });
+  };
 
   const byDate = useMemo(() => new Map(entries.map((e) => [e.date, e])), [entries]);
   const cycles = useMemo(() => detectCycles(entries, todayISO()), [entries]);
@@ -63,6 +86,22 @@ export default function App() {
         </div>
         <button className="no-print" onClick={() => window.print()} disabled={!cycle}>Print / save as PDF</button>
       </header>
+
+      <BackupNotice
+        status={backupState}
+        savedAs={pending?.file ?? null}
+        snoozed={snoozedOn === todayISO()}
+        onBackup={downloadBackup}
+        onSnooze={() => {
+          saveSnooze(todayISO());
+          setSnoozedOn(todayISO());
+        }}
+        onConfirm={() => setPending(null)}
+        onUndo={() => {
+          setBackup(pending?.previous ?? null);
+          setPending(null);
+        }}
+      />
 
       <main className="layout">
         <section className="panel chart-panel">
@@ -152,6 +191,7 @@ export default function App() {
             <div className="empty">
               <h2>No data yet</h2>
               <p className="muted">Record a day, connect Garmin, import a CSV, or load the sample data to see the chart.</p>
+              <p className="muted">Had entries here before? The browser may have cleared them. Tap <strong>Restore backup</strong> and pick your latest backup file.</p>
             </div>
           )}
         </section>
@@ -165,9 +205,13 @@ export default function App() {
           />
           <DataPanel
             entries={entries}
+            backup={backupState}
+            onBackup={downloadBackup}
             onMerge={(inc) => setEntries((prev) => mergeEntries(prev, inc))}
-            onReplace={(all) => {
+            onReplace={(all, backedUpOn) => {
               setEntries(sortEntries(all));
+              setBackup({ date: backedUpOn, fingerprint: fingerprint(all) });
+              setPending(null);
               setCycleIdx(null);
             }}
           />

@@ -49,6 +49,6 @@ export function mergeEntries(entries: DayEntry[], incoming: Partial<DayEntry>[])
   return sortEntries([...byDate.values()]);
 }
 
-export function exportJSON(entries: DayEntry[]): string {
-  return JSON.stringify({ version: 1, entries: sortEntries(entries) }, null, 2);
+export function exportJSON(entries: DayEntry[], exportedOn: ISODate): string {
+  return JSON.stringify({ version: 1, exportedOn, entries: sortEntries(entries) }, null, 2);
 }

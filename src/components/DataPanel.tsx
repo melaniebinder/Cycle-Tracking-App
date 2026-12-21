@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DayEntry } from '../types';
+import type { DayEntry, ISODate } from '../types';
 import { parseCSV } from '../lib/csv';
-import { exportJSON } from '../lib/storage';
-import { addDays, todayISO } from '../lib/dates';
+import type { BackupStatus } from '../lib/backup';
+import { addDays, formatLong, isISODate, toISO, todayISO } from '../lib/dates';
 import { fetchGarminDetails, fetchGarminTemperatures, isGarminConfigured } from '../lib/garmin';
 import { sampleEntries } from '../lib/sample';
 
 interface Props {
   entries: DayEntry[];
   onMerge: (incoming: Partial<DayEntry>[]) => void;
-  onReplace: (entries: DayEntry[]) => void;
+  /** `backedUpOn` is the day the restored backup was made; missing for sample data. */
+  onReplace: (entries: DayEntry[], backedUpOn?: ISODate) => void;
+  backup: BackupStatus;
+  onBackup: () => void;
 }
 
 /** Built as a website without the server (GitHub Pages): no Garmin API, only file import. */
 const STATIC_SITE = import.meta.env.VITE_STATIC === 'true';
 
-export function DataPanel({ entries, onMerge, onReplace }: Props) {
+export function DataPanel({ entries, onMerge, onReplace, backup, onBackup }: Props) {
   const [garmin, setGarmin] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,24 +84,17 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
 
   const importJSON = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as { entries?: DayEntry[] };
+      const data = JSON.parse(await file.text()) as { entries?: DayEntry[]; exportedOn?: unknown };
       if (!Array.isArray(data.entries)) throw new Error();
       if (confirm(`Replace all ${entries.length} recorded days with ${data.entries.length} days from this backup?`)) {
-        onReplace(data.entries);
+        // Backups made before the date was stored in the file: use the file's own date.
+        const { exportedOn } = data;
+        onReplace(data.entries, typeof exportedOn === 'string' && isISODate(exportedOn) ? exportedOn : toISO(new Date(file.lastModified)));
         setMessage(`Restored ${data.entries.length} days.`);
       }
     } catch {
       setMessage('That file is not a Cycle Chart backup.');
     }
-  };
-
-  const download = () => {
-    const blob = new Blob([exportJSON(entries)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `cycle-chart-${todayISO()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
   };
 
   return (
@@ -135,9 +131,20 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
       )}
 
       <h3>Import &amp; backup</h3>
+      {entries.length > 0 && (
+        <p className={backup.overdue ? 'backup-status overdue' : 'backup-status'}>
+          {backup.lastBackup ? (
+            <>Last backup: <strong>{formatLong(backup.lastBackup)}</strong>. {backup.changed ? 'You have made changes since.' : 'Everything is included.'}</>
+          ) : backup.changed ? (
+            'No backup yet.'
+          ) : (
+            'This is sample data, so it needs no backup.'
+          )}
+        </p>
+      )}
       <div className="row wrap">
         <button onClick={() => csvInput.current?.click()}>Import CSV</button>
-        <button onClick={download} disabled={!entries.length}>Download backup</button>
+        <button onClick={onBackup} disabled={!entries.length}>Download backup</button>
         <button onClick={() => jsonInput.current?.click()}>Restore backup</button>
         {!entries.length && <button onClick={() => onReplace(sampleEntries())}>Load sample data</button>}
       </div>

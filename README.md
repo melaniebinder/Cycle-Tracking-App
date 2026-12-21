@@ -133,6 +133,15 @@ date,temperature,lh,flow,mucus,disturbed,notes
 
 All recorded data is kept **in your browser** (localStorage). Use **Download backup** in the Data panel to save a JSON copy, and **Restore backup** to load it on another browser. The server only reads from Garmin with your key; it stores nothing.
 
+### Backups
+
+Safari can delete what a website stored after seven days of browsing without a visit to that website, so a backup file is the only safe copy.
+
+- The Data panel shows the date of your last backup and whether anything changed since.
+- A reminder appears above the chart when you have changes and the last backup is 7 or more days old, or when you have recorded 3 days and never made one. **Not today** hides it until tomorrow. It can only appear while the app is open.
+- After a download, the app asks whether the file saved, because the browser doesn't tell it. **No** puts the previous backup date back.
+- If your entries are gone, tap **Restore backup** and pick the latest `cycle-chart-….json` file.
+
 ## Project layout
 
 ```
