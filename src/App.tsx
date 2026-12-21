@@ -3,7 +3,8 @@ import type { DayEntry, ISODate } from './types';
 import { CycleChart, ChartLegend, type TempMode } from './components/CycleChart';
 import { DayEditor } from './components/DayEditor';
 import { DataPanel } from './components/DataPanel';
-import { detectCycles, estimateOvulation } from './lib/cycles';
+import { AllCycles } from './components/AllCycles';
+import { detectCycles, estimateOvulation, nextPeriodEstimate } from './lib/cycles';
 import { daysBetween, formatLong, todayISO } from './lib/dates';
 import { loadEntries, mergeEntries, saveEntries, sortEntries, upsertEntry } from './lib/storage';
 
@@ -13,6 +14,7 @@ export default function App() {
   const [cycleIdx, setCycleIdx] = useState<number | null>(null); // null = latest
   const [modePref, setModePref] = useState<TempMode | null>(null); // null = auto
   const [showCoverline, setShowCoverline] = useState(true);
+  const [view, setView] = useState<'cycle' | 'all'>('cycle');
   const [patientName, setPatientName] = useState(() => localStorage.getItem('cycle-tracker:name') ?? '');
 
   useEffect(() => saveEntries(entries), [entries]);
@@ -43,6 +45,7 @@ export default function App() {
   const endsAtPeriod = !!cycle && (cycle.complete || (cycle.index === 0 && cycles.length > 1));
   const afterOvulation = ovulation && endsAtPeriod && cycle ? daysBetween(ovulation.date, cycle.end) : null;
 
+  const next = useMemo(() => nextPeriodEstimate(cycles), [cycles]);
   const lengths = cycles.filter((c) => c.complete).map((c) => daysBetween(c.start, c.end) + 1);
   const avg = lengths.length ? Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length) : null;
 
@@ -63,7 +66,29 @@ export default function App() {
 
       <main className="layout">
         <section className="panel chart-panel">
-          {cycle ? (
+          {cycle && (
+            <div className="segmented view-switch no-print" role="group" aria-label="View">
+              <button aria-pressed={view === 'cycle'} onClick={() => setView('cycle')}>One cycle</button>
+              <button aria-pressed={view === 'all'} onClick={() => setView('all')}>All cycles</button>
+            </div>
+          )}
+          {cycle && view === 'all' ? (
+            <>
+              <h2>All cycles</h2>
+              <AllCycles
+                cycles={cycles}
+                entries={byDate}
+                next={next}
+                onOpenCycle={(c) => {
+                  setCycleIdx(cycles.indexOf(c));
+                  setView('cycle');
+                }}
+              />
+              <p className="muted small disclaimer">
+                For discussion with a health professional. Estimated ovulation and the expected next period are visual aids based on what you logged, not a diagnosis or a method of contraception.
+              </p>
+            </>
+          ) : cycle ? (
             <>
               <div className="chart-toolbar">
                 <div className="cycle-nav">
@@ -74,6 +99,7 @@ export default function App() {
                       {formatLong(cycle.start)} – {formatLong(cycle.end)} · {daysBetween(cycle.start, cycle.end) + 1} days
                       {cycle.complete ? '' : cycle.index > 0 ? ' so far' : ''}
                       {avg && ` · average completed cycle ${avg} days (${lengths.length})`}
+                      {next && cycle.index > 0 && !cycle.complete && ` · next period expected around ${formatLong(next.date)}`}
                     </p>
                     {ovulation && (
                       <p className="muted">

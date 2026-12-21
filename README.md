@@ -93,6 +93,14 @@ A cycle starts on a day marked **Cycle day 1**: tap the first day of your period
 - Days before your first marked cycle start are shown without cycle-day numbers, since the app can't know them.
 - In a CSV, a `cycle_start` column with `yes` marks day 1.
 
+## Comparing cycles
+
+Switch to **All cycles** above the chart to see every cycle on its own row, lined up by cycle day.
+It marks period flow, the LH peak, estimated ovulation and egg-white mucus, and shades the days
+after ovulation. The line above the table gives your average cycle length (completed cycles only)
+and when the next period is expected: the latest cycle day 1 plus that average. Tap a cycle number
+to open its chart.
+
 ## Estimated ovulation
 
 Each cycle shows an estimated ovulation day: a dashed line in the chart and a shaded column in the table, with the date in the heading.

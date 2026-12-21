@@ -1,9 +1,10 @@
 import type { DayEntry, LHResult } from '../types';
 import { addDays, todayISO } from './dates';
 
-/** Two synthetic cycles of demo data, ending today. Labelled as sample data in the UI. */
+/** Five synthetic cycles of demo data plus a current one, ending today. Labelled as sample data in the UI. */
 export function sampleEntries(): DayEntry[] {
-  const lengths = [29, 28];
+  const lengths = [29, 27, 31, 28, 26];
+  const luteal = [14, 13, 14, 12, 13, 14];
   const total = lengths.reduce((a, b) => a + b, 0) + 6;
   const first = addDays(todayISO(), -(total - 1));
   const out: DayEntry[] = [];
@@ -17,7 +18,7 @@ export function sampleEntries(): DayEntry[] {
     const len = lengths[cycleIdx] ?? 28;
     if (i - cycleStart >= len) (cycleStart = i), cycleIdx++;
     const cd = i - cycleStart + 1;
-    const ovulation = (lengths[cycleIdx] ?? 28) - 14;
+    const ovulation = (lengths[cycleIdx] ?? 28) - luteal[cycleIdx];
     const date = addDays(first, i);
     const e: DayEntry = { date };
     const base = cd <= ovulation ? 36.35 : 36.35 + Math.min(0.4, (cd - ovulation) * 0.15);

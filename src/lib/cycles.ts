@@ -1,5 +1,5 @@
 import type { Cycle, DayEntry, ISODate } from '../types';
-import { addDays, daysBetween } from './dates';
+import { addDays, dateRange, daysBetween } from './dates';
 
 /** Spotting alone does not start a cycle; light, medium or heavy flow does. */
 export const isPeriodFlow = (entry: DayEntry | undefined) =>
@@ -92,4 +92,43 @@ export function estimateOvulation(
   if (peak) return { date: addDays(peak.date, 1), method: 'lh' };
   const shift = coverline(days);
   return shift ? { date: addDays(shift.shiftDate, -1), method: 'temperature' } : null;
+}
+
+/**
+ * Estimated ovulation for one cycle, from the days recorded in it. Uses absolute temperatures
+ * when the cycle has any, otherwise Garmin's skin-temperature deviation.
+ */
+export function cycleOvulation(cycle: Cycle, byDate: Map<ISODate, DayEntry>): OvulationEstimate | null {
+  const entries = dateRange(cycle.start, cycle.end).flatMap((d) => byDate.get(d) ?? []);
+  const absolute = entries.some((e) => e.temperature !== undefined);
+  return estimateOvulation(
+    entries.map((e) => ({
+      date: e.date,
+      value: absolute ? e.temperature : e.skinTempDeviation,
+      disturbed: e.disturbed,
+      lh: e.lh,
+    })),
+  );
+}
+
+export interface NextPeriodEstimate {
+  /** Average length of completed cycles, in days (one decimal). */
+  average: number;
+  /** Number of completed cycles the average is based on. */
+  count: number;
+  /** Start of the latest cycle plus the rounded average. */
+  date: ISODate;
+}
+
+/** When the next period is likely, from the average length of completed cycles. Null without one. */
+export function nextPeriodEstimate(cycles: Cycle[]): NextPeriodEstimate | null {
+  const complete = cycles.filter((c) => c.index > 0 && c.complete);
+  const latest = cycles.filter((c) => c.index > 0).at(-1);
+  if (!complete.length || !latest) return null;
+  const mean = complete.reduce((sum, c) => sum + daysBetween(c.start, c.end) + 1, 0) / complete.length;
+  return {
+    average: Math.round(mean * 10) / 10,
+    count: complete.length,
+    date: addDays(latest.start, Math.round(mean)),
+  };
 }
