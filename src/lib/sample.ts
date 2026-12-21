@@ -36,6 +36,17 @@ export function sampleEntries(): DayEntry[] {
       e.notes = 'Late night, 2 glasses of wine';
       e.temperature = Math.round((e.temperature + 0.25) * 100) / 100;
     }
+    // Symptoms cluster around the period and the week before it, as a readable example.
+    const daysLeft = len - cd;
+    if (cd <= 3) e.cramps = ([3, 2, 1] as const)[cd - 1];
+    else if (daysLeft <= 1) e.cramps = 1;
+    if (cd <= 2 || daysLeft <= 4) e.bloating = daysLeft <= 1 ? 2 : 1;
+    if (daysLeft <= 5) e.breastTenderness = daysLeft <= 2 ? 2 : 1;
+    if (cd === 1 || daysLeft === 2) e.headache = cd === 1 ? 2 : 1;
+    if (cd <= 2 || daysLeft <= 2) e.fatigue = cd === 1 ? 3 : 2;
+    e.mood = daysLeft <= 3 ? 2 : cd <= 3 ? 3 : cd % 5 === 0 ? 5 : 4;
+    e.energy = cd <= 2 ? 2 : daysLeft <= 3 ? 3 : 4;
+    e.sleepQuality = e.disturbed ? 1 : cd % 6 === 0 ? 3 : 4;
     out.push(e);
   }
   return out;

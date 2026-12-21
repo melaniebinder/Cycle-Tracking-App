@@ -24,6 +24,11 @@
   --flow-light: #f5aaaa;
   --flow-medium: #ec4647;
   --flow-heavy: #b42324;
+
+  /* Symptoms: sequential orange, light → dark as severity rises. */
+  --symptom-1: #fff1e0;
+  --symptom-2: #fdd0a2;
+  --symptom-3: #f79a4b;
   --period-band: rgba(236, 70, 71, 0.07);
 
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -81,6 +86,9 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
 .choice-options { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .choice-options button { padding: 0.2rem 0.5rem; font-size: 0.8rem; }
 .choice-options button.selected { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.day-editor h3 { margin-bottom: 0.2rem; }
+.scale { max-width: 24rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin-top: 0.35rem; }
+.scale button { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin-left: -1px; }
 .details pre { font-size: 0.72rem; background: var(--surface-0); padding: 0.5rem; border-radius: 6px; max-height: 18rem; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .message { font-size: 0.85rem; background: var(--surface-0); padding: 0.5rem; border-radius: 6px; }
 
@@ -123,6 +131,10 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
 .flow-cell.flow-light { fill: var(--flow-light); }
 .flow-cell.flow-medium { fill: var(--flow-medium); }
 .flow-cell.flow-heavy { fill: var(--flow-heavy); }
+.symptom-1 { fill: var(--symptom-1); background: var(--symptom-1); }
+.symptom-2 { fill: var(--symptom-2); background: var(--symptom-2); }
+.symptom-3 { fill: var(--symptom-3); background: var(--symptom-3); }
+.cell.faint { fill: var(--text-secondary) !important; }
 .hit { fill: transparent; cursor: pointer; }
 .hit.hover { fill: rgba(25, 25, 25, 0.05); }
 
@@ -174,6 +186,8 @@ fieldset.choice legend { font-size: 0.85rem; margin-bottom: 0.25rem; }
   .layout { display: block; }
   .panel { border: none; padding: 0; }
   .chart-scroll, .all-cycles-scroll { overflow: visible; }
+  /* Shrink a long cycle or a chart with many symptom rows so everything stays on one page. */
+  .cycle-chart { width: 100%; height: auto; max-height: 138mm; }
   .tooltip { display: none; }
   .hit.hover { fill: transparent; }
   .patient-name:placeholder-shown { display: none; }

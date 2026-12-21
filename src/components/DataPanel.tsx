@@ -144,7 +144,7 @@ export function DataPanel({ entries, onMerge, onReplace }: Props) {
       <input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && importCSV(e.target.files[0]).finally(() => (e.target.value = ''))} />
       <input ref={jsonInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJSON(e.target.files[0]).finally(() => (e.target.value = ''))} />
       <p className="muted small">
-        Import a Garmin Connect sleep export, or a CSV with <code>date, temperature, lh, flow, mucus, disturbed, notes</code>. Your data stays in this browser.
+        Import a Garmin Connect sleep export, or a CSV with <code>date, temperature, lh, flow, mucus, disturbed, notes</code> and symptom columns such as <code>cramps</code> or <code>mood</code>. Your data stays in this browser.
       </p>
       {!garmin && message && <p className="message" role="status">{message}</p>}
     </section>
