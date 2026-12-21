@@ -1,9 +1,10 @@
-import { FLOWS, LH_RESULTS, MUCUS_TYPES, type DayEntry } from '../types';
+import { FLOWS, LH_RESULTS, MUCUS_TYPES, RATINGS, SEVERITIES, SYMPTOMS, WELLBEING, type DayEntry } from '../types';
 import { isISODate } from './dates';
 
 /**
  * Import a simple CSV. The header row names the columns; recognised headers (case-insensitive):
- *   date, temperature (or temp / bbt), skin_temp_deviation, lh, flow, cycle_start, mucus, disturbed, notes
+ *   date, temperature (or temp / bbt), skin_temp_deviation, lh, flow, cycle_start, mucus, disturbed, notes,
+ *   cramps, headache, bloating, breast_tenderness, acne, fatigue (0-3), mood, energy, sleep_quality (1-5)
  * Unknown columns are ignored. Temperatures in °F (> 50) are converted to °C.
  *
  * Also reads Garmin Connect's sleep export (Sleep → ⋯ → Export): its first column holds the date
@@ -26,6 +27,9 @@ export function parseCSV(text: string): { entries: Partial<DayEntry>[]; errors: 
     cycleStart: col('cycle_start', 'cycle_day_1', 'period_start'),
     notes: col('notes', 'note'),
   };
+  const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+  const symptomCols = SYMPTOMS.map(({ key }) => ({ key, j: col(snake(key)) }));
+  const wellbeingCols = WELLBEING.map(({ key }) => ({ key, j: col(snake(key)) }));
   // Garmin's sleep export has no "date" heading: the dates sit in the first column.
   if (idx.date < 0 && isISODate(splitLine(lines[1])[0]?.trim() ?? '')) idx.date = 0;
   if (idx.date < 0) return { entries: [], errors: ['A "date" column is required.'] };
@@ -53,6 +57,15 @@ export function parseCSV(text: string): { entries: Partial<DayEntry>[]; errors: 
     if (flow) entry.flow = flow;
     const mucus = pick(get(idx.mucus), MUCUS_TYPES);
     if (mucus) entry.mucus = mucus;
+    // Compared as text, so a blank or out-of-range cell is ignored rather than read as 0.
+    for (const { key, j } of symptomCols) {
+      const v = SEVERITIES.find((n) => String(n) === get(j));
+      if (v !== undefined) entry[key] = v;
+    }
+    for (const { key, j } of wellbeingCols) {
+      const v = RATINGS.find((n) => String(n) === get(j));
+      if (v !== undefined) entry[key] = v;
+    }
     if (/^(1|true|yes|y)$/i.test(get(idx.disturbed))) entry.disturbed = true;
     if (/^(1|true|yes|y)$/i.test(get(idx.cycleStart))) entry.cycleStart = true;
     if (get(idx.notes)) entry.notes = get(idx.notes);

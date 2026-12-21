@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { DayEntry, ISODate, LHResult, Flow, Mucus } from '../types';
-import { LH_RESULTS } from '../types';
+import { LH_RESULTS, SYMPTOMS, WELLBEING } from '../types';
 import { coverline, type OvulationEstimate } from '../lib/cycles';
 import { dateRange, formatShort, parseISO } from '../lib/dates';
 
@@ -25,7 +25,7 @@ const GUTTER = 96;
 const PLOT_H = 240;
 const PLOT_PAD = 24;
 const ROW_H = 24;
-const ROWS = ['Date', 'Cycle day', 'Temp', 'LH', 'Flow', 'Mucus', 'Notes'] as const;
+const ROWS = ['Date', 'Cycle day', 'Temp', 'LH', 'Flow', 'Mucus'];
 
 const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
@@ -43,6 +43,13 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
     return { i, date, value: valueOf(e), disturbed: e?.disturbed };
   });
   const values = points.flatMap((p) => (p.value === undefined ? [] : [p.value]));
+
+  // Symptom rows appear only when this cycle has something recorded in them, to keep the chart compact.
+  const recorded = ({ key }: { key: keyof DayEntry }) => days.some((d) => entries.get(d)?.[key] !== undefined);
+  const symptomRows = SYMPTOMS.filter(recorded);
+  const wellbeingRows = WELLBEING.filter(recorded);
+  const scoreRows = [...symptomRows, ...wellbeingRows];
+  const rows = [...ROWS, ...scoreRows.map((s) => s.short), 'Notes'];
 
   // Y domain snapped to 0.1 °C gridlines with a minimum span so small wobbles don't look dramatic.
   const minSpan = 1.0;
@@ -62,7 +69,7 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
   const cover = showCoverline ? coverline(points) : null;
   const ovulationIndex = ovulation ? days.indexOf(ovulation.date) : -1;
   const width = GUTTER + days.length * COL + 8;
-  const height = PLOT_H + ROWS.length * ROW_H + 1;
+  const height = PLOT_H + rows.length * ROW_H + 1;
   const rowY = (r: number) => PLOT_H + r * ROW_H;
 
   // Line segments break across missing days so gaps are visible rather than interpolated.
@@ -84,6 +91,8 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
         className="cycle-chart"
         width={width}
         height={height}
+        style={{ maxWidth: width }}
+        preserveAspectRatio="xMinYMin meet"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={`Cycle chart from ${start} to ${end}`}
@@ -158,7 +167,7 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
         )}
 
         {/* Spreadsheet rows */}
-        {ROWS.map((label, r) => (
+        {rows.map((label, r) => (
           <g key={label}>
             <line x1={0} x2={width - 8} y1={rowY(r)} y2={rowY(r)} className={r === 0 ? 'row-line first' : 'row-line'} />
             <text x={8} y={rowY(r) + 16} className="row-label">{label}</text>
@@ -182,6 +191,14 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
               {e?.flow && (
                 <rect x={GUTTER + i * COL + 2} y={rowY(4) + 2} width={COL - 4} height={ROW_H - 4} rx={3} className={`flow-cell flow-${e.flow}`} />
               )}
+              {symptomRows.map(({ key }, k) =>
+                e?.[key] ? (
+                  <rect key={key} x={GUTTER + i * COL + 2} y={rowY(ROWS.length + k) + 2} width={COL - 4} height={ROW_H - 4} rx={3} className={`symptom-cell symptom-${e[key]}`} />
+                ) : null,
+              )}
+              {scoreRows.map(({ key }, k) => (
+                <Fragment key={key}>{cell(ROWS.length + k, e?.[key]?.toString(), e?.[key] === 0 ? 'cell faint' : 'cell')}</Fragment>
+              ))}
               {cell(0, String(parseISO(date).getUTCDate()))}
               {(i === 0 || parseISO(date).getUTCDate() === 1) && (
                 <text x={GUTTER + i * COL + 4} y={12} className="month-label">{monthFmt.format(parseISO(date))}</text>
@@ -191,7 +208,7 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
               {cell(3, e?.lh ? LH_LABEL[e.lh] : undefined, e?.lh === 'high' || e?.lh === 'peak' ? 'cell on-strong' : 'cell')}
               {cell(4, e?.flow ? FLOW_LABEL[e.flow] : undefined, e?.flow === 'medium' || e?.flow === 'heavy' ? 'cell on-strong' : 'cell')}
               {cell(5, e?.mucus ? MUCUS_LABEL[e.mucus] : undefined, 'cell small')}
-              {cell(6, e?.notes || e?.disturbed ? (e?.disturbed ? '!' : '•') : undefined)}
+              {cell(rows.length - 1, e?.notes || e?.disturbed ? (e?.disturbed ? '!' : '•') : undefined)}
               {/* Hit target: the whole column, larger than any mark. */}
               <rect
                 x={GUTTER + i * COL}
@@ -219,6 +236,7 @@ export function CycleChart({ start, end, entries, mode, showCoverline, startKnow
           {hovered?.lh && <div>LH: {hovered.lh}</div>}
           {hovered?.flow && <div>Flow: {hovered.flow}</div>}
           {hovered?.mucus && <div>Mucus: {hovered.mucus}</div>}
+          {scoreRows.map(({ key, label }) => hovered?.[key] !== undefined && <div key={key}>{label}: {hovered[key]}</div>)}
           {hovered?.notes && <div className="tooltip-notes">{hovered.notes}</div>}
           {hover === ovulationIndex && ovulation && (
             <div>Estimated ovulation ({ovulation.method === 'lh' ? 'day after LH peak' : 'last low day before the temperature shift'})</div>
@@ -245,6 +263,12 @@ export function ChartLegend({ mode }: { mode: TempMode }) {
       </span>
       <span className="legend-group">Flow: sp spotting · L light · M medium · H heavy</span>
       <span className="legend-group">Mucus: EW egg white · wat watery · crm creamy · stk sticky</span>
+      <span className="legend-group">Symptoms: 0 none
+        {(['mild', 'moderate', 'severe'] as const).map((name, i) => (
+          <Fragment key={name}><span className={`swatch symptom-${i + 1}`}>{i + 1}</span>{name}</Fragment>
+        ))}
+      </span>
+      <span className="legend-group">Mood, energy, sleep: 1 very low or poor · 3 okay · 5 great</span>
       <span className="legend-group">Notes: • note · ! disturbed</span>
     </div>
   );

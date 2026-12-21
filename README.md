@@ -4,7 +4,8 @@ A web app for charting your menstrual cycle in a simple, spreadsheet-style view 
 
 - **Temperature**: nightly skin temperature pulled from your **Garmin** account, or basal body temperature (BBT) typed in or imported.
 - **LH tests, flow, cervical mucus, notes**: recorded per day.
-- **One chart per cycle**: the temperature curve sits on top, and the rows underneath (date, cycle day, temperature, LH, flow, mucus, notes) use the **same day columns**, so everything for a day lines up vertically.
+- **Symptoms**: cramps, headache, bloating, breast tenderness, acne and fatigue (0 none to 3 severe), and mood, energy and sleep quality (1 to 5).
+- **One chart per cycle**: the temperature curve sits on top, and the rows underneath (date, cycle day, temperature, LH, flow, mucus, symptoms, notes) use the **same day columns**, so everything for a day lines up vertically.
 - **Coverline** (3-over-6 rule), drawn as a visual aid. You can turn it off.
 - **Print / save as PDF**: a clean landscape layout without the editing controls.
 
@@ -93,6 +94,12 @@ A cycle starts on a day marked **Cycle day 1**: tap the first day of your period
 - Days before your first marked cycle start are shown without cycle-day numbers, since the app can't know them.
 - In a CSV, a `cycle_start` column with `yes` marks day 1.
 
+## Recording symptoms
+
+Pick a number for each symptom in the day form. A symptom you leave alone is "not recorded", which is
+different from 0 (none). Tap a selected number again to clear it. In the chart and the printout, a symptom
+gets a row only when the cycle shown has something recorded for it.
+
 ## Comparing cycles
 
 Switch to **All cycles** above the chart to see every cycle on its own row, lined up by cycle day.
@@ -128,6 +135,8 @@ date,temperature,lh,flow,mucus,disturbed,notes
 - `flow`: `spotting | light | medium | heavy`. Without a marked day 1, a new cycle starts on the first day of light, medium or heavy flow. Spotting alone does not start one.
 - `cycle_start`: `yes` on cycle day 1.
 - `mucus`: `dry | sticky | creamy | watery | eggwhite`
+- `cramps`, `headache`, `bloating`, `breast_tenderness`, `acne`, `fatigue`: `0` (none) to `3` (severe)
+- `mood`, `energy`, `sleep_quality`: `1` (very low or poor) to `5` (great)
 
 ## Spreadsheet template
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coverline, cycleOvulation, detectCycles, estimateOvulation, nextPeriodEstimate } from './cycles';
 import { parseCSV, parseDeviation } from './csv';
-import { mergeEntries, upsertEntry } from './storage';
+import { exportJSON, mergeEntries, upsertEntry } from './storage';
 import type { DayEntry } from '../types';
 
 describe('detectCycles', () => {
@@ -47,6 +47,12 @@ describe('storage helpers', () => {
     expect(e).toEqual([]);
   });
 
+  it('keeps a symptom recorded as 0 and drops a cleared one', () => {
+    const e = upsertEntry([], { date: '2026-01-01', cramps: 0, headache: undefined });
+    expect(e).toEqual([{ date: '2026-01-01', cramps: 0 }]);
+    expect(JSON.parse(exportJSON(e)).entries).toEqual(e);
+  });
+
   it('merge keeps existing fields', () => {
     const e = mergeEntries([{ date: '2026-01-01', flow: 'light' }], [{ date: '2026-01-01', skinTempDeviation: -0.2 }]);
     expect(e).toEqual([{ date: '2026-01-01', flow: 'light', skinTempDeviation: -0.2 }]);
@@ -60,6 +66,18 @@ describe('parseCSV', () => {
     );
     expect(entries).toEqual([{ date: '2026-01-01', temperature: 36.5, lh: 'peak', flow: 'heavy', notes: 'cramps, tired' }]);
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe('parseCSV symptoms', () => {
+  it('reads symptom columns, ignoring blanks and values off the scale', () => {
+    const { entries } = parseCSV(
+      'date,cramps,breast tenderness,headache,mood,sleep_quality,energy\n2026-01-01,3,0,,5,0,4\n2026-01-02,4,x,1,6,2,\n',
+    );
+    expect(entries).toEqual([
+      { date: '2026-01-01', cramps: 3, breastTenderness: 0, mood: 5, energy: 4 },
+      { date: '2026-01-02', headache: 1, sleepQuality: 2 },
+    ]);
   });
 });
 
